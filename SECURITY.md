@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-Only the latest published version of the **Flavortown GitHub Exporter** browser extension is actively supported with security fixes. Users are encouraged to always use the most recent version available on the Chrome Web Store or Firefox Add-ons Store.
+Only the latest published version of the **Stardance GitHub Importer** browser extension is actively supported with security fixes. Users are encouraged to always use the most recent version available on the Chrome Web Store or Firefox Add-ons Store.
 
 | Version         | Supported              |
 | --------------- | ---------------------- |
@@ -12,7 +12,7 @@ Only the latest published version of the **Flavortown GitHub Exporter** browser 
 
 ## Reporting a Vulnerability
 
-We take the security of the Flavortown GitHub Exporter seriously. Since this extension handles **GitHub tokens**, **AI API keys**, and communicates with third-party AI services, responsible disclosure is especially important.
+We take the security of Stardance GitHub Importer seriously. Since this extension handles **GitHub tokens**, **AI API keys**, and communicates with third-party AI services, responsible disclosure is especially important.
 
 ### How to Report
 
@@ -53,7 +53,7 @@ The following areas are in scope for security reports:
 
 The following are **out of scope**:
 
-- Vulnerabilities in third-party services (Flavortown, GitHub, OpenAI, Anthropic, OpenRouter, Ollama, browser vendors)
+- Vulnerabilities in third-party services (Stardance, GitHub, OpenAI, Anthropic, OpenRouter, Ollama, browser vendors)
 - Social engineering attacks against users
 - Issues requiring physical access to the user's device
 - Rate limiting or quota abuse on third-party AI APIs
@@ -62,8 +62,8 @@ The following are **out of scope**:
 
 ### GitHub Token
 
-- **Never share your GitHub token.** The extension stores it locally in `chrome.storage.local`; it is never sent to any server other than `api.github.com`, `github.com` (OAuth), and `models.github.ai` (GitHub Copilot).
-- Use a **fine-grained Personal Access Token** with the minimum required scopes (`public_repo` and `read:user` are sufficient for the core features).
+- **Never share your GitHub token.** The extension stores it locally in `chrome.storage.local`; it is never sent to any server other than `api.github.com`, `github.com` (OAuth), and, when selected, `models.github.ai` (GitHub Models).
+- Use a **fine-grained Personal Access Token** with the minimum required permissions. Repository import and GitHub Models access are separate capabilities; GitHub Models requires the `models: read` permission for fine-grained tokens and GitHub App tokens.
 - Prefer the **OAuth Device Flow** (built-in login) over manually pasting a PAT when possible.
 - **Revoke and regenerate** your token if you suspect it has been compromised at [github.com/settings/tokens](https://github.com/settings/tokens).
 
@@ -75,7 +75,7 @@ The following are **out of scope**:
 
 ### General
 
-- Always install the extension from the official [Chrome Web Store](https://chromewebstore.google.com/detail/ohkkaaibkhikfeemhpfpdhbpopjngaia) or [Firefox Add-ons](https://addons.mozilla.org/fr/firefox/addon/flavortown-github-exporter/) page.
+- Always install the extension from the official [Chrome Web Store](https://chromewebstore.google.com/detail/ohkkaaibkhikfeemhpfpdhbpopjngaia) or [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/stardance-github-importer/) page.
 - Keep your browser up to date to benefit from the latest extension sandboxing and security improvements.
 
 ## Disclosure Policy

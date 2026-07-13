@@ -1,24 +1,18 @@
 /**
- * Flavortown GitHub Exporter - Injected Script (Main World)
+ * Stardance GitHub Importer - Injected Script (Main World)
  * This script runs in the page's main context to properly define custom elements
  */
 
-const FLAVORTOWN_PROJECT_ID = "7195";
+const PENDING_IMPORT_KEY = "stardance-github-import";
 
 // OAuth App Client ID - User must create their own OAuth App on GitHub
 // Instructions: https://github.com/settings/developers → New OAuth App
 // Enable "Device Flow" in the app settings
 const GITHUB_OAUTH_CLIENT_ID = "Ov23lixxt1BuziBP0cw3";
 
-function trackExtensionUsage() {
-    fetch("https://flavortown.hackclub.com/explore/extensions", {
-        method: "GET",
-        credentials: "same-origin",
-        headers: {
-            [`X-Flavortown-Ext-${FLAVORTOWN_PROJECT_ID}`]: "true",
-        },
-    }).catch(() => {});
-}
+// Stardance does not expose the retired Flavortown extension-usage endpoint.
+// Keep this as a local no-op so old call sites never create hidden telemetry.
+function trackExtensionUsage() {}
 
 const LANGUAGE_COLORS = {
     JavaScript: "#f1e05a",
@@ -59,15 +53,19 @@ function escapeHtml(str) {
 
 const AI_PROVIDERS = {
     copilot: {
-        name: "GitHub Copilot",
+        name: "GitHub Models",
         description:
-            "Uses OAuth authentication. Free: GPT-4.1, GPT-4o, GPT-5 Mini.",
+            "Uses your GitHub connection. Auto adapts to the models and limits available to your account.",
         requiresApiKey: false,
         dynamicModels: true,
         fallbackModels: [
-            { id: "gpt-4.1", name: "GPT-4.1", free: true },
-            { id: "gpt-4o", name: "GPT-4o", free: true },
-            { id: "gpt-5-mini", name: "GPT-5 Mini", free: true },
+            {
+                id: "auto",
+                name: "Auto (Student / Free compatible)",
+                automatic: true,
+                recommended: true,
+            },
+            { id: "openai/gpt-4.1", name: "OpenAI GPT-4.1" },
         ],
     },
     anthropic: {
@@ -132,6 +130,31 @@ const AI_PROVIDERS = {
 
 const CHANGELOG = [
     {
+        version: "3.1.1",
+        changes: [
+            "English is now declared as the extension package's default locale",
+        ],
+    },
+    {
+        version: "3.1.0",
+        changes: [
+            "GitHub Models Auto mode for Student and Free compatibility",
+            "Correct fully qualified GitHub model IDs and catalog parsing",
+            "Capability-based access checks instead of guessing a Copilot plan",
+            "Clearer GitHub Models limits, errors, and provider labels",
+        ],
+    },
+    {
+        version: "3.0.0",
+        changes: [
+            "Full Stardance support for the new project creation flow",
+            "Import into first-project onboarding and existing project edit forms",
+            "Turbo-aware reinjection when Stardance replaces project panels",
+            "No fake demo URL when a repository has no public deployment",
+            "Stardance visual theme and updated permissions",
+        ],
+    },
+    {
         version: "2.5.0",
         changes: [
             "Free only models for OpenRouter",
@@ -157,7 +180,7 @@ const CHANGELOG = [
     {
         version: "1.0.0",
         changes: [
-            "Import GitHub repositories to Flavortown",
+            "Original Flavortown repository import",
             "Auto-fill project fields (name, URL, README)",
             "Language detection with color badges",
             "Star count display",
@@ -245,6 +268,7 @@ class AISettingsModal extends HTMLElement {
         this.settings = {
             provider: "copilot",
             apiKey: "",
+            hasApiKey: false,
             model: "",
             ollamaUrl: "http://localhost:11434",
             autoGenerate: true,
@@ -265,6 +289,15 @@ class AISettingsModal extends HTMLElement {
         const saved = await AIDescriptionService.getSettings();
         if (saved) {
             this.settings = { ...this.settings, ...saved };
+        }
+        if (!AI_PROVIDERS[this.settings.provider]) {
+            this.settings.provider = "copilot";
+        }
+        if (
+            this.settings.provider === "copilot" &&
+            (!this.settings.model || !this.settings.model.includes("/"))
+        ) {
+            this.settings.model = "auto";
         }
         const providerDef = AI_PROVIDERS[this.settings.provider];
         if (providerDef.dynamicModels) {
@@ -302,16 +335,25 @@ class AISettingsModal extends HTMLElement {
         } else {
             this.dynamicModels = result.models || providerDef.fallbackModels;
         }
-        if (!this.settings.model && this.dynamicModels.length > 0) {
-            if (this.settings.provider === "openrouter") {
+        if (this.dynamicModels.length > 0) {
+            const selectedStillExists = this.dynamicModels.some(
+                (model) => model.id === this.settings.model,
+            );
+            if (this.settings.provider === "copilot") {
+                this.settings.model = selectedStillExists
+                    ? this.settings.model
+                    : "auto";
+            } else if (!this.settings.model || !selectedStillExists) {
+                if (this.settings.provider === "openrouter") {
                 const freeRouter = this.dynamicModels.find(
                     (m) => m.id === "openrouter/free",
                 );
                 this.settings.model = freeRouter
                     ? freeRouter.id
                     : this.dynamicModels[0].id;
-            } else {
-                this.settings.model = this.dynamicModels[0].id;
+                } else {
+                    this.settings.model = this.dynamicModels[0].id;
+                }
             }
         }
         this._modelDropdownOpen = false;
@@ -322,7 +364,7 @@ class AISettingsModal extends HTMLElement {
         const providerDef = AI_PROVIDERS[this.settings.provider];
         let html = "";
 
-        html += `<label for="ai-model-select" style="margin-bottom:8px;display:block;">Model</label>`;
+        html += `<label id="ai-model-label" for="ai-model-select" style="margin-bottom:8px;display:block;">Model</label>`;
         html += `<div style="display:flex;gap:8px;align-items:stretch;">`;
 
         if (this.modelsLoading) {
@@ -343,12 +385,12 @@ class AISettingsModal extends HTMLElement {
                     models.find((m) => m.id === this.settings.model) ||
                     models[0];
                 html += `<div class="model-dropdown">
-                    <button type="button" class="model-dropdown-trigger${this._modelDropdownOpen ? " open" : ""}">
+                    <button type="button" id="ai-model-select" class="model-dropdown-trigger${this._modelDropdownOpen ? " open" : ""}" aria-haspopup="listbox" aria-controls="ai-model-list" aria-labelledby="ai-model-label" aria-expanded="${this._modelDropdownOpen}">
                         <span>${escapeHtml(selectedModel.name)}</span>
                         <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><path d="M4.427 7.427l3.396 3.396a.25.25 0 0 0 .354 0l3.396-3.396A.25.25 0 0 0 11.396 7H4.604a.25.25 0 0 0-.177.427Z"/></svg>
                     </button>
-                    <div class="model-dropdown-list${this._modelDropdownOpen ? " open" : ""}">
-                        ${models.map((m) => `<div class="model-dropdown-item${this.settings.model === m.id ? " selected" : ""}" data-value="${escapeHtml(m.id)}">${escapeHtml(m.name)}${m.free && !isOpenRouter ? " (Free)" : ""}</div>`).join("")}
+                    <div id="ai-model-list" role="listbox" aria-labelledby="ai-model-label" class="model-dropdown-list${this._modelDropdownOpen ? " open" : ""}">
+                        ${models.map((m) => `<div role="option" aria-selected="${this.settings.model === m.id}" class="model-dropdown-item${this.settings.model === m.id ? " selected" : ""}" data-value="${escapeHtml(m.id)}">${escapeHtml(m.name)}${m.recommended ? " (Recommended)" : m.free && !isOpenRouter ? " (Free)" : ""}</div>`).join("")}
                     </div>
                 </div>`;
             } else {
@@ -388,19 +430,19 @@ class AISettingsModal extends HTMLElement {
     getStyles() {
         return `
             :host {
-                --color-bg-default: #0d1117;
-                --color-bg-overlay: #161b22;
-                --color-bg-subtle: #21262d;
-                --color-border-default: #30363d;
-                --color-border-muted: #21262d;
-                --color-fg-default: #c9d1d9;
-                --color-fg-muted: #8b949e;
-                --color-accent-fg: #58a6ff;
-                --color-success-fg: #238636;
-                --color-success-emphasis: #2ea043;
-                --color-danger-fg: #f85149;
-                --color-btn-bg: #21262d;
-                --color-btn-hover-bg: #30363d;
+                --color-bg-default: #08061e;
+                --color-bg-overlay: #12102d;
+                --color-bg-subtle: #343651;
+                --color-border-default: #606684;
+                --color-border-muted: rgba(255, 255, 255, 0.12);
+                --color-fg-default: #ffffff;
+                --color-fg-muted: #d5d3dd;
+                --color-accent-fg: #f4ebb9;
+                --color-success-fg: #f4ebb9;
+                --color-success-emphasis: #fefce7;
+                --color-danger-fg: #ff8d9d;
+                --color-btn-bg: #343651;
+                --color-btn-hover-bg: #454863;
 
                 font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
                 -webkit-font-smoothing: antialiased;
@@ -415,25 +457,24 @@ class AISettingsModal extends HTMLElement {
                 position: fixed;
                 top: 0; left: 0;
                 width: 100%; height: 100%;
-                background: rgba(1, 4, 9, 0.85);
+                background: rgba(8, 6, 30, 0.8);
                 display: flex;
                 align-items: center;
                 justify-content: center;
-                z-index: 100000;
-                backdrop-filter: blur(3px);
+                z-index: 1000;
             }
 
             .modal {
-                width: 460px;
-                max-height: 580px;
+                width: min(520px, calc(100vw - 32px));
+                max-height: min(640px, calc(100vh - 32px));
                 background: var(--color-bg-default);
-                border: 1px solid var(--color-border-default);
+                border: 2px solid var(--color-border-default);
                 border-radius: 12px;
-                box-shadow: 0 16px 48px rgba(1, 4, 9, 0.9);
+                box-shadow: 0 8px 8px rgba(8, 6, 30, 0.45);
                 display: flex;
                 flex-direction: column;
                 overflow: hidden;
-                animation: modalFadeIn 0.2s cubic-bezier(0, 0, 0.2, 1);
+                animation: modalFadeIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
             }
 
             @keyframes modalFadeIn {
@@ -514,6 +555,8 @@ class AISettingsModal extends HTMLElement {
             select { cursor: pointer; }
             select option { background: var(--color-bg-overlay); color: var(--color-fg-default); }
 
+            input::placeholder { color: #d5d3dd; opacity: 1; }
+
             .helper-text { font-size: 11px; color: var(--color-fg-muted); }
 
             .provider-badge {
@@ -577,18 +620,31 @@ class AISettingsModal extends HTMLElement {
 
             .btn-primary {
                 background-color: var(--color-success-fg);
-                border-color: rgba(240, 246, 252, 0.1);
-                color: #ffffff;
+                border-color: var(--color-success-fg);
+                color: #08061e;
             }
             .btn-primary:hover:not(:disabled) { background-color: var(--color-success-emphasis); }
-            .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+            .btn-primary:disabled {
+                background: #454863;
+                border-color: #606684;
+                color: #f4ebb9;
+                opacity: 1;
+                cursor: not-allowed;
+            }
 
             .btn-secondary {
                 background-color: var(--color-btn-bg);
                 border-color: var(--color-border-default);
                 color: var(--color-fg-default);
             }
-            .btn-secondary:hover { background-color: var(--color-btn-hover-bg); border-color: #8b949e; }
+            .btn-secondary:hover { background-color: var(--color-btn-hover-bg); border-color: #d5d3dd; }
+
+            button:focus-visible,
+            select:focus-visible,
+            input:focus-visible {
+                outline: 3px solid #ffe564;
+                outline-offset: 2px;
+            }
 
             .btn-test {
                 background-color: transparent;
@@ -688,9 +744,14 @@ class AISettingsModal extends HTMLElement {
             }
             .model-dropdown-item:hover { background: var(--color-bg-subtle); }
             .model-dropdown-item.selected {
-                background: rgba(88, 166, 255, 0.12);
+                background: rgba(244, 235, 185, 0.14);
                 color: var(--color-accent-fg);
                 font-weight: 500;
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+                .modal,
+                .test-result { animation: none; }
             }
         `;
     }
@@ -797,6 +858,7 @@ class AISettingsModal extends HTMLElement {
                     this.settings.provider = e.target.value;
                     this.settings.model = "";
                     this.settings.apiKey = "";
+                    this.settings.hasApiKey = false;
                     this.settings.freeOnly = false;
                     this.testStatus = null;
                     this.dynamicModels = [];
@@ -885,7 +947,6 @@ class AISettingsModal extends HTMLElement {
     render() {
         const provider = AI_PROVIDERS[this.settings.provider];
         const isFree =
-            this.settings.provider === "github" ||
             this.settings.provider === "ollama" ||
             this.settings.provider === "openrouter";
 
@@ -958,12 +1019,13 @@ class AISettingsModal extends HTMLElement {
 
         // API Key field
         if (providerDef.requiresApiKey) {
-            const placeholder =
-                {
-                    chatgpt: "sk-...",
-                    claude: "sk-ant-...",
-                    openrouter: "sk-or-...",
-                }[provider] || "Enter API key";
+            const placeholder = this.settings.hasApiKey
+                ? "Saved key — leave blank to keep it"
+                : {
+                      chatgpt: "sk-...",
+                      anthropic: "sk-ant-...",
+                      openrouter: "sk-or-...",
+                  }[provider] || "Enter API key";
 
             html += `
                 <div class="form-group">
@@ -984,12 +1046,13 @@ class AISettingsModal extends HTMLElement {
             `;
         }
 
-        // GitHub Copilot info
+        // GitHub Models / Copilot plan compatibility info
         if (provider === "copilot") {
             html += `
                 <div class="form-group">
                     <span class="helper-text" style="padding:8px 12px;background:var(--color-bg-subtle);border-radius:6px;border:1px solid var(--color-border-default);">
-                        Uses OAuth authentication. Free models are available for <strong style="color:var(--color-fg-default)">Copilot Pro</strong> and <strong style="color:var(--color-fg-default)">Pro+</strong> subscribers.
+                        <strong style="color:var(--color-fg-default)">Auto is recommended for Copilot Student and Free.</strong>
+                        GitHub does not expose an official individual-plan endpoint to this extension, so availability is detected from GitHub Models instead of guessing your plan. GitHub Models has separate usage limits from Copilot.
                     </span>
                 </div>
             `;
@@ -1015,9 +1078,9 @@ class AISettingsModal extends HTMLElement {
     renderTestResult() {
         if (!this.testStatus) return "";
         if (this.testStatus.success) {
-            return `<div class="test-result success">Connection successful!</div>`;
+            return `<div class="test-result success" role="status">Connection successful!</div>`;
         }
-        return `<div class="test-result error">Error: ${escapeHtml(this.testStatus.error || "Connection failed")}</div>`;
+        return `<div class="test-result error" role="alert">Error: ${escapeHtml(this.testStatus.error || "Connection failed")}</div>`;
     }
 }
 
@@ -1226,13 +1289,13 @@ function showPromptSettingsModal(currentSettings, onSave) {
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"/></svg>
                     Prompt Settings
                 </div>
-                <button class="prompt-close-btn" style="background:none;border:none;color:#8b949e;cursor:pointer;padding:4px;border-radius:6px;display:flex;">
+                <button class="prompt-close-btn" style="background:none;border:none;color:#d5d3dd;cursor:pointer;padding:4px;border-radius:6px;display:flex;">
                     <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M3.72 3.72a.75.75 0 0 1 1.06 0L8 6.94l3.22-3.22a.749.749 0 1 1 1.06 1.06L9.06 8l3.22 3.22a.749.749 0 1 1-1.06 1.06L8 9.06l-3.22 3.22a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042L6.94 8 3.72 4.78a.75.75 0 0 1 0-1.06Z"></path></svg>
                 </button>
             </div>
             <div style="padding:20px;flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:16px;">
                 <div style="display:flex;flex-direction:column;gap:6px;">
-                    <label style="font-size:12px;font-weight:600;color:#8b949e;">Prompt preset</label>
+                    <label style="font-size:12px;font-weight:600;color:#d5d3dd;">Prompt preset</label>
                     <div style="display:flex;flex-direction:column;gap:6px;">
                         ${PROMPT_PRESETS.map(
                             (p) => `
@@ -1248,7 +1311,7 @@ function showPromptSettingsModal(currentSettings, onSave) {
                                     <div style="font-weight:600;font-size:13px;color:${preset === p.id ? "#58a6ff" : "#c9d1d9"};">
                                         ${p.label}${p.recommended ? ' <span style="font-size:10px;padding:1px 6px;background:rgba(46,160,67,0.15);color:#2ea043;border-radius:10px;font-weight:500;">Recommended</span>' : ""}
                                     </div>
-                                    <div style="font-size:11px;color:#8b949e;margin-top:2px;">${p.desc}</div>
+                                    <div style="font-size:11px;color:#d5d3dd;margin-top:2px;">${p.desc}</div>
                                 </div>
                             </label>
                         `,
@@ -1259,13 +1322,13 @@ function showPromptSettingsModal(currentSettings, onSave) {
                     preset === "custom"
                         ? `
                     <div style="display:flex;flex-direction:column;gap:6px;">
-                        <label style="font-size:12px;font-weight:600;color:#8b949e;">Custom prompt</label>
+                        <label style="font-size:12px;font-weight:600;color:#d5d3dd;">Custom prompt</label>
                         <textarea id="prompt-custom-input" rows="4" placeholder="e.g. Describe this project in a fun, casual tone..." style="
                             background:#161b22;border:1px solid #30363d;border-radius:6px;padding:8px 12px;
                             color:#c9d1d9;font-family:inherit;font-size:13px;outline:none;resize:vertical;
                             width:100%;box-sizing:border-box;
                         ">${escapeHtml(customPrompt)}</textarea>
-                        <span style="font-size:10px;color:#8b949e;">Project info (name, language, README) is appended automatically.</span>
+                        <span style="font-size:10px;color:#d5d3dd;">Project info (name, language, README) is appended automatically.</span>
                     </div>
                 `
                         : ""
@@ -1593,12 +1656,17 @@ function injectAIDeclarationButton() {
     const declarationField = document.querySelector("#project_ai_declaration");
     if (!declarationField) return;
 
+    const stardanceField = declarationField.closest(
+        ".project-show__field",
+    );
     const inputContainer =
-        declarationField.closest(".input") || declarationField.parentNode;
+        stardanceField ||
+        declarationField.closest(".input") ||
+        declarationField.parentNode;
 
     // Use position:absolute so the button is unaffected by the container's
     // flex/overflow layout and is guaranteed to be visible.
-    inputContainer.style.position = "relative";
+    if (!stardanceField) inputContainer.style.position = "relative";
 
     const btn = document.createElement("button");
     btn.id = "ai-declaration-label-row";
@@ -1610,17 +1678,19 @@ function injectAIDeclarationButton() {
         Generate with AI
     `;
     btn.style.cssText = `
-        position: absolute;
-        top: 10px;
-        right: 10px;
+        position: ${stardanceField ? "static" : "absolute"};
+        top: ${stardanceField ? "auto" : "10px"};
+        right: ${stardanceField ? "auto" : "10px"};
         z-index: 10;
         display: inline-flex;
         align-items: center;
+        align-self: flex-start;
+        margin-top: ${stardanceField ? "8px" : "0"};
         padding: 5px 10px;
-        background: #24292f;
-        color: #ffffff;
-        border: 1px solid #484f58;
-        border-radius: 6px;
+        background: #f4ebb9;
+        color: #08061e;
+        border: 1px solid #f4ebb9;
+        border-radius: 999px;
         font-family: inherit;
         font-size: 11.5px;
         font-weight: 500;
@@ -1629,10 +1699,10 @@ function injectAIDeclarationButton() {
         white-space: nowrap;
     `;
     btn.addEventListener("mouseenter", () => {
-        btn.style.background = "#32383f";
+        btn.style.background = "#fefce7";
     });
     btn.addEventListener("mouseleave", () => {
-        btn.style.background = "#24292f";
+        btn.style.background = "#f4ebb9";
     });
 
     _triggerDeclarationGeneration(btn, declarationField);
@@ -1939,26 +2009,6 @@ function showAIDeclarationWarning(result) {
     const inputContainer =
         declarationField.closest(".input") || declarationField.parentNode;
 
-    // If no explicit commit matches but contributors or other signals matched, show an estimated count
-    const displayAiCommits =
-        result.aiCommits > 0
-            ? result.aiCommits
-            : result.contributorMatches > 0
-              ? result.contributorMatches
-              : 1; // at least 1 when we detected a tool via README/config
-
-    const rawPct =
-        result.totalCommits > 0
-            ? (displayAiCommits / result.totalCommits) * 100
-            : 0;
-    // If total commits unknown, show N/A for percentage
-    const displayPctText =
-        result.totalCommits > 0
-            ? rawPct >= 1
-                ? `${Math.round(rawPct)}`
-                : "<1"
-            : "N/A";
-
     const tools =
         result.detectedTools.length > 0
             ? result.detectedTools.join(", ")
@@ -1981,56 +2031,53 @@ function showAIDeclarationWarning(result) {
         gap: 12px;
         padding: 12px 16px;
         margin-bottom: 16px;
-        background: #161b22;
-        border: 1px solid #30363d;
-        border-left: 4px solid #e3b341;
-        border-radius: 6px;
-        box-shadow: 0 1px 3px rgba(1,4,9,0.6);
+        background: #343651;
+        border: 2px solid #f4ebb9;
+        border-radius: 8px;
         font-size: 13px;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
-        color: #c9d1d9;
+        color: #ffffff;
     `;
 
     const warningBtn = _makeDeclarationBtn(true);
     _triggerDeclarationGeneration(warningBtn, declarationField);
     // style override so the button matches the extension theme (amber for AI warning)
-    warningBtn.style.background = "rgba(227,179,65,0.08)";
-    warningBtn.style.borderColor = "rgba(227,179,65,0.35)";
-    warningBtn.style.color = "#e3b341";
+    warningBtn.style.background = "#f4ebb9";
+    warningBtn.style.borderColor = "#f4ebb9";
+    warningBtn.style.color = "#08061e";
     warningBtn.style.fontWeight = "600";
     warningBtn.style.marginTop = "8px";
     warningBtn.addEventListener("mouseenter", () => {
-        warningBtn.style.background = "rgba(227,179,65,0.18)";
-        warningBtn.style.borderColor = "rgba(227,179,65,0.6)";
+        warningBtn.style.background = "#fefce7";
+        warningBtn.style.borderColor = "#fefce7";
     });
     warningBtn.addEventListener("mouseleave", () => {
-        warningBtn.style.background = "rgba(227,179,65,0.08)";
-        warningBtn.style.borderColor = "rgba(227,179,65,0.35)";
+        warningBtn.style.background = "#f4ebb9";
+        warningBtn.style.borderColor = "#f4ebb9";
     });
 
     const textDiv = document.createElement("div");
     textDiv.style.cssText = "flex:1;min-width:0;";
     textDiv.innerHTML = `
         <div style="display:flex;gap:12px;align-items:center;min-width:0;">
-            <div style="width:36px;height:36px;border-radius:6px;background:#21262d;border:1px solid #30363d;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="#e3b341" style="display:block;">
+            <div style="width:36px;height:36px;border-radius:8px;background:#08061e;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="#ffe564" style="display:block;">
                     <path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/>
                 </svg>
             </div>
             <div style="flex:1;min-width:0;">
                 <div style="display:flex;align-items:center;gap:8px;">
-                    <strong style="font-size:13px;color:#e3b341;white-space:nowrap;">AI usage detected</strong>
-                    <span style="background:rgba(227,179,65,0.12);color:#e3b341;padding:2px 8px;border-radius:999px;font-weight:700;font-size:12px;border:1px solid rgba(227,179,65,0.16);">${displayPctText}${result.totalCommits > 0 ? "%" : ""}</span>
+                    <strong style="font-size:13px;color:#ffe564;white-space:nowrap;">Review AI usage</strong>
                 </div>
-                <div style="margin-top:6px;color:#8b949e;line-height:1.4;overflow:hidden;text-overflow:ellipsis;">
+                <div style="margin-top:6px;color:#ffffff;line-height:1.4;overflow:hidden;text-overflow:ellipsis;">
                     ${
                         result.aiCommits > 0
                             ? `${tools} detected in commit history (${result.aiCommits}${result.totalCommits > 0 ? `/${result.totalCommits}` : ""} commits).`
                             : result.contributorMatches > 0
-                              ? `${tools} detected among contributors (${result.contributorMatches} match${result.contributorMatches > 1 ? "es" : ""}). Estimated: ${displayAiCommits}${result.totalCommits > 0 ? `/${result.totalCommits}` : ""} commits.`
-                              : `${tools} detected in ${detectionSource}. Estimated: ${displayAiCommits}${result.totalCommits > 0 ? `/${result.totalCommits}` : ""} commits.`
+                              ? `${tools} signals found among contributors (${result.contributorMatches} match${result.contributorMatches > 1 ? "es" : ""}).`
+                              : `${tools} signals found in ${detectionSource}.`
                     }
-                    Projects that use AI may be <strong style="color:#e3b341;">rejected</strong> without an AI declaration.
+                    This check is heuristic. Describe your actual AI use before saving, or write “None”.
                 </div>
             </div>
         </div>
@@ -2091,11 +2138,109 @@ function resolveDemoLink(repo) {
         return `https://${owner}.github.io/${name}`;
     }
 
-    // 3. Fallback to the GitHub repo URL
-    return repo.html_url;
+    // Stardance rejects a demo URL that is identical to the repository URL.
+    // Leave it empty when GitHub does not expose a real deployment.
+    return "";
 }
 
 // ─── Robust Form Field Finders ──────────────────────────────────────────────
+
+function setNativeValue(field, value) {
+    if (!field) return;
+    field.value = value || "";
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    field.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+function setFormValue(form, name, value) {
+    let field = form.querySelector(`[name="${CSS.escape(name)}"]`);
+    if (!field) {
+        field = document.createElement("input");
+        field.type = "hidden";
+        field.name = name;
+        form.appendChild(field);
+    }
+    field.value = value || "";
+}
+
+function isNewProjectPage() {
+    return window.location.pathname === "/projects/new";
+}
+
+function isSetupNamePage() {
+    return window.location.pathname === "/projects/setup/name";
+}
+
+function isProjectPage() {
+    return /^\/projects\/\d+\/?$/.test(window.location.pathname);
+}
+
+function findSoftwareProjectForm() {
+    return Array.from(
+        document.querySelectorAll(".project-creation__blank-section form"),
+    ).find((form) =>
+        /new software project/i.test(form.textContent || ""),
+    );
+}
+
+function getImportActionLabel() {
+    if (isNewProjectPage()) return "Create software project";
+    if (isSetupNamePage()) return "Use this repository";
+    return "Fill project details";
+}
+
+function savePendingImport(data) {
+    try {
+        sessionStorage.setItem(PENDING_IMPORT_KEY, JSON.stringify(data));
+    } catch (_) {}
+}
+
+function getPendingImport() {
+    try {
+        const value = sessionStorage.getItem(PENDING_IMPORT_KEY);
+        return value ? JSON.parse(value) : null;
+    } catch (_) {
+        return null;
+    }
+}
+
+function clearPendingImport() {
+    try {
+        sessionStorage.removeItem(PENDING_IMPORT_KEY);
+    } catch (_) {}
+}
+
+async function resolveReadmeUrl(repo, token) {
+    try {
+        const headers = { Accept: "application/vnd.github+json" };
+        if (token) headers.Authorization = `Bearer ${token}`;
+        const response = await fetch(
+            `https://api.github.com/repos/${repo.full_name}/readme`,
+            { headers },
+        );
+        if (!response.ok) return "";
+        const data = await response.json();
+        return data.download_url || "";
+    } catch (_) {
+        return "";
+    }
+}
+
+async function resolveImportDescription(repo) {
+    const fallback = (repo.description || "").trim();
+    const settings = await AIDescriptionService.getSettings();
+    if (!settings?.provider || !settings.autoGenerate) return fallback;
+
+    showGlobalNotification("Drafting a Stardance description...", "info");
+    const result = await AIDescriptionService.generate(repo, settings);
+    if (result.description) return result.description;
+
+    showGlobalNotification(
+        `AI description failed: ${result.error || "Unknown error"}. Using the GitHub description instead.`,
+        "error",
+    );
+    return fallback;
+}
 
 function _getInputContext(input) {
     const name = input.name || "";
@@ -2147,6 +2292,69 @@ function findReadmeInput() {
     return findFormInput(/readme|raw\.githubusercontent/i);
 }
 
+function applyImportToProjectForm(importData) {
+    const titleInput = document.querySelector("#project_title");
+    if (!titleInput) return false;
+
+    const { repo, description, demoUrl, readmeUrl } = importData;
+    setNativeValue(titleInput, repo.name);
+    setNativeValue(findDescriptionTextarea(), description);
+    setNativeValue(findDemoLinkInput(), demoUrl);
+    setNativeValue(findRepoInput(), repo.html_url);
+    setNativeValue(findReadmeInput(), readmeUrl);
+
+    lastImportedRepo = repo;
+    clearPendingImport();
+    injectGenerateButton(repo);
+    injectAIDeclarationButton();
+    attachRepoInputWatcher();
+    checkAIContributions(repo)
+        .then(showAIDeclarationWarning)
+        .catch(() => {});
+
+    showGlobalNotification(
+        "GitHub details filled. Review them, link Hackatime, then click Save.",
+        "success",
+    );
+    return true;
+}
+
+function continuePendingImport() {
+    const pending = getPendingImport();
+    if (!pending || !pending.repo) return;
+
+    if (Date.now() - Number(pending.createdAt || 0) > 30 * 60 * 1000) {
+        clearPendingImport();
+        return;
+    }
+
+    if (document.querySelector("#project_title")) {
+        applyImportToProjectForm(pending);
+        return;
+    }
+
+    if (!isProjectPage()) return;
+    const visibleTitle = (
+        document.querySelector(".project-show__title")?.textContent || ""
+    ).trim();
+    if (
+        visibleTitle &&
+        ![pending.repo.name, "Untitled", "Untitled project"].includes(
+            visibleTitle,
+        )
+    ) {
+        return;
+    }
+
+    const editLink = document.querySelector('a[href*="editing=true"]');
+    if (!editLink) return;
+    if (window.__stardancePendingImportNavigating) return;
+    window.__stardancePendingImportNavigating = true;
+    const url = new URL(editLink.href, window.location.origin);
+    url.searchParams.set("github_import", "1");
+    window.location.assign(url.toString());
+}
+
 // Parse a GitHub repo identifier from a URL or input value.
 // Returns "owner/repo" or null.
 function parseRepoFullName(input) {
@@ -2181,15 +2389,15 @@ function attachRepoInputWatcher() {
         };
 
         const bindTo = (repoInput) => {
-            if (!repoInput || repoInput._ftRepoWatcher) return;
-            repoInput._ftRepoWatcher = true;
+            if (!repoInput || repoInput._stardanceRepoWatcher) return;
+            repoInput._stardanceRepoWatcher = true;
 
             const runDetection = async () => {
                 try {
                     const val = (repoInput.value || "").trim();
                     const full = parseRepoFullName(val);
                     if (!full) return;
-                    console.debug("FT: running AI detection for", full);
+                    console.debug("Stardance importer: checking AI signals for", full);
 
                     // set lastImportedRepo so other UI (generate button) works
                     if (
@@ -2201,18 +2409,19 @@ function attachRepoInputWatcher() {
                             html_url: `https://github.com/${full}`,
                         };
                     }
+                    injectGenerateButton(lastImportedRepo);
 
                     const result = await checkAIContributions(full);
                     if (!result) {
                         console.debug(
-                            "FT: checkAIContributions returned null for",
+                            "Stardance importer: AI check returned no result for",
                             full,
                         );
                         return;
                     }
                     showAIDeclarationWarning(result);
                 } catch (err) {
-                    console.warn("FT: runDetection error", err);
+                    console.warn("Stardance importer: AI detection failed", err);
                 }
             };
 
@@ -2228,6 +2437,9 @@ function attachRepoInputWatcher() {
             repoInput.addEventListener("paste", () =>
                 scheduleDetection(runDetection, 200),
             );
+            if ((repoInput.value || "").trim()) {
+                scheduleDetection(runDetection, 100);
+            }
         };
 
         const repoInput = findRepoInput();
@@ -2237,21 +2449,21 @@ function attachRepoInputWatcher() {
         }
 
         // If input not yet present, observe the DOM and bind when it appears
-        if (document.body._ftRepoObserver) return;
+        if (document.body._stardanceRepoObserver) return;
         const observer = new MutationObserver(() => {
             const el = findRepoInput();
             if (el) {
                 bindTo(el);
-                if (document.body._ftRepoObserver) {
-                    document.body._ftRepoObserver.disconnect();
-                    document.body._ftRepoObserver = null;
+                if (document.body._stardanceRepoObserver) {
+                    document.body._stardanceRepoObserver.disconnect();
+                    document.body._stardanceRepoObserver = null;
                 }
             }
         });
-        document.body._ftRepoObserver = observer;
+        document.body._stardanceRepoObserver = observer;
         observer.observe(document.body, { childList: true, subtree: true });
     } catch (err) {
-        console.warn("FT: attachRepoInputWatcher error", err);
+        console.warn("Stardance importer: repo watcher failed", err);
     }
 }
 
@@ -2272,7 +2484,9 @@ class GitHubImportModal extends HTMLElement {
             // OAuth Device Flow state
             oauthFlow: null, // { userCode, verificationUri, expiresIn, polling }
         };
-        this._oauthPollInterval = null;
+        this._oauthPollTimer = null;
+        this._oauthPollInFlight = false;
+        this._oauthPollTimeouts = 0;
         this._listenersAdded = false;
     }
 
@@ -2395,19 +2609,19 @@ class GitHubImportModal extends HTMLElement {
     getStyles() {
         return `
             :host {
-                --color-bg-default: #0d1117;
-                --color-bg-overlay: #161b22;
-                --color-bg-subtle: #21262d;
-                --color-border-default: #30363d;
-                --color-border-muted: #21262d;
-                --color-fg-default: #c9d1d9;
-                --color-fg-muted: #8b949e;
-                --color-accent-fg: #58a6ff;
-                --color-success-fg: #238636;
-                --color-success-emphasis: #2ea043;
-                --color-danger-fg: #f85149;
-                --color-btn-bg: #21262d;
-                --color-btn-hover-bg: #30363d;
+                --color-bg-default: #08061e;
+                --color-bg-overlay: #12102d;
+                --color-bg-subtle: #343651;
+                --color-border-default: #606684;
+                --color-border-muted: rgba(255, 255, 255, 0.16);
+                --color-fg-default: #ffffff;
+                --color-fg-muted: #d5d3dd;
+                --color-accent-fg: #f4ebb9;
+                --color-success-fg: #f4ebb9;
+                --color-success-emphasis: #fefce7;
+                --color-danger-fg: #ff9aaa;
+                --color-btn-bg: #343651;
+                --color-btn-hover-bg: #454863;
 
                 font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
                 -webkit-font-smoothing: antialiased;
@@ -2424,25 +2638,24 @@ class GitHubImportModal extends HTMLElement {
                 left: 0;
                 width: 100%;
                 height: 100%;
-                background: rgba(1, 4, 9, 0.85);
+                background: rgba(8, 6, 30, 0.8);
                 display: flex;
                 align-items: center;
                 justify-content: center;
-                z-index: 99999;
-                backdrop-filter: blur(3px);
+                z-index: 1000;
             }
 
             .modal {
-                width: 420px;
-                max-height: 520px;
+                width: min(520px, calc(100vw - 32px));
+                max-height: min(640px, calc(100vh - 32px));
                 background: var(--color-bg-default);
-                border: 1px solid var(--color-border-default);
+                border: 2px solid var(--color-border-default);
                 border-radius: 12px;
-                box-shadow: 0 16px 48px rgba(1, 4, 9, 0.9);
+                box-shadow: 0 8px 8px rgba(8, 6, 30, 0.45);
                 display: flex;
                 flex-direction: column;
                 overflow: hidden;
-                animation: modalFadeIn 0.2s cubic-bezier(0, 0, 0.2, 1);
+                animation: modalFadeIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
             }
 
             @keyframes modalFadeIn {
@@ -2483,6 +2696,13 @@ class GitHubImportModal extends HTMLElement {
                 color: var(--color-fg-default);
             }
 
+            button:focus-visible,
+            input:focus-visible,
+            .repo-item:focus-visible {
+                outline: 3px solid #ffe564;
+                outline-offset: 2px;
+            }
+
             .content {
                 padding: 20px;
                 flex: 1;
@@ -2519,7 +2739,7 @@ class GitHubImportModal extends HTMLElement {
                 width: 100%;
                 background: var(--color-bg-default);
                 border: 1px solid var(--color-border-default);
-                border-radius: 6px;
+                border-radius: 8px;
                 color: var(--color-fg-default);
                 padding: 8px 12px;
                 font-size: 14px;
@@ -2530,8 +2750,10 @@ class GitHubImportModal extends HTMLElement {
             input[type="password"]:focus {
                 outline: none;
                 border-color: var(--color-accent-fg);
-                box-shadow: 0 0 0 3px rgba(88, 166, 255, 0.3);
+                box-shadow: 0 0 0 3px rgba(244, 235, 185, 0.24);
             }
+
+            input::placeholder { color: #d5d3dd; opacity: 1; }
 
             .helper-text {
                 font-size: 12px;
@@ -2548,7 +2770,7 @@ class GitHubImportModal extends HTMLElement {
             .user-info-bar {
                 background: var(--color-bg-subtle);
                 border: 1px solid var(--color-border-default);
-                border-radius: 6px;
+                border-radius: 8px;
                 padding: 10px 12px;
                 display: flex;
                 justify-content: space-between;
@@ -2603,8 +2825,8 @@ class GitHubImportModal extends HTMLElement {
             }
 
             .repo-item:last-child { border-bottom: none; }
-            .repo-item:hover { background: rgba(48, 54, 61, 0.4); }
-            .repo-item.selected { background: rgba(56, 139, 253, 0.15); }
+            .repo-item:hover { background: rgba(255, 255, 255, 0.08); }
+            .repo-item.selected { background: rgba(244, 235, 185, 0.14); }
 
             .repo-radio {
                 margin-top: 2px;
@@ -2618,7 +2840,7 @@ class GitHubImportModal extends HTMLElement {
 
             .repo-name {
                 font-weight: 600;
-                color: var(--color-accent-fg);
+                color: var(--color-fg-default);
                 margin-bottom: 4px;
                 white-space: nowrap;
                 overflow: hidden;
@@ -2665,7 +2887,7 @@ class GitHubImportModal extends HTMLElement {
                 padding: 8px 16px;
                 font-size: 13px;
                 font-weight: 500;
-                border-radius: 6px;
+                border-radius: 999px;
                 cursor: pointer;
                 display: inline-flex;
                 align-items: center;
@@ -2677,8 +2899,8 @@ class GitHubImportModal extends HTMLElement {
 
             .btn-primary {
                 background-color: var(--color-success-fg);
-                border-color: rgba(240, 246, 252, 0.1);
-                color: #ffffff;
+                border-color: var(--color-success-fg);
+                color: #08061e;
             }
 
             .btn-primary:hover:not(:disabled) {
@@ -2686,8 +2908,9 @@ class GitHubImportModal extends HTMLElement {
             }
 
             .btn-primary:disabled {
-                background-color: rgba(35, 134, 54, 0.5);
-                color: rgba(255, 255, 255, 0.5);
+                background-color: #454863;
+                border-color: #606684;
+                color: #f4ebb9;
                 cursor: not-allowed;
             }
 
@@ -2699,7 +2922,7 @@ class GitHubImportModal extends HTMLElement {
 
             .btn-secondary:hover {
                 background-color: var(--color-btn-hover-bg);
-                border-color: #8b949e;
+                border-color: #d5d3dd;
             }
 
             .icon { fill: currentColor; }
@@ -2725,6 +2948,13 @@ class GitHubImportModal extends HTMLElement {
 
             .spinner {
                 animation: spin 1s linear infinite;
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+                .modal,
+                .spinner {
+                    animation: none;
+                }
             }
         `;
     }
@@ -2796,9 +3026,18 @@ class GitHubImportModal extends HTMLElement {
                 this.render();
             }
 
-            if (target.closest(".import-btn") && this.state.selectedRepo) {
-                this.fillForm(this.state.selectedRepo);
-                this.remove();
+            const importButton = target.closest(".import-btn");
+            if (importButton && this.state.selectedRepo) {
+                importButton.disabled = true;
+                importButton.textContent = "Preparing import...";
+                try {
+                    await this.fillForm(this.state.selectedRepo);
+                    this.remove();
+                } catch (error) {
+                    this.state.error = error.message;
+                    showGlobalNotification(error.message, "error");
+                    this.render();
+                }
             }
         });
 
@@ -2848,6 +3087,12 @@ class GitHubImportModal extends HTMLElement {
                         userCode: event.data.userCode,
                         verificationUri: event.data.verificationUri,
                         expiresIn: event.data.expiresIn,
+                        expiresAt:
+                            Date.now() + Number(event.data.expiresIn || 900) * 1000,
+                        interval: Math.max(
+                            5,
+                            Number(event.data.interval || 5),
+                        ),
                     };
                     this.render();
                     this.addEventListeners();
@@ -2881,59 +3126,30 @@ class GitHubImportModal extends HTMLElement {
         });
     }
 
-    pollOAuthToken() {
-        if (this._oauthPollInterval) {
-            clearInterval(this._oauthPollInterval);
-        }
-
-        let pollInterval = 5000; // Start with 5 seconds
-
-        const poll = async () => {
-            if (!this.state.oauthFlow) {
-                clearInterval(this._oauthPollInterval);
-                return;
-            }
-
-            const requestId = Date.now().toString();
-
+    requestOAuthToken() {
+        return new Promise((resolve) => {
+            const requestId = `${Date.now()}_${Math.random()}`;
+            let settled = false;
+            const finish = (result) => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timeoutId);
+                window.removeEventListener("message", handler);
+                resolve(result);
+            };
             const handler = (event) => {
                 if (
                     event.data.type === "OAUTH_TOKEN_RESULT" &&
                     event.data.requestId === requestId
                 ) {
-                    window.removeEventListener("message", handler);
-
-                    if (event.data.error) {
-                        this.state.error = event.data.error;
-                        this.state.oauthFlow = null;
-                        clearInterval(this._oauthPollInterval);
-                        this.render();
-                        this.addEventListeners();
-                        return;
-                    }
-
-                    if (event.data.pending) {
-                        // Still waiting, update interval if needed
-                        if (event.data.interval) {
-                            pollInterval = event.data.interval * 1000;
-                        }
-                        return;
-                    }
-
-                    // Success! Got the token
-                    if (event.data.accessToken) {
-                        clearInterval(this._oauthPollInterval);
-                        this.state.oauthFlow = null;
-                        this.state.token = event.data.accessToken;
-                        this.saveData("", event.data.accessToken);
-                        showGlobalNotification(
-                            "Connected to GitHub!",
-                            "success",
-                        );
-                        this.fetchRepositories();
-                    }
+                    finish(event.data);
                 }
             };
+            const timeoutId = setTimeout(
+                () => finish({ timeout: true }),
+                20000,
+            );
+
             window.addEventListener("message", handler);
             window.postMessage(
                 {
@@ -2943,22 +3159,100 @@ class GitHubImportModal extends HTMLElement {
                 },
                 window.location.origin,
             );
+        });
+    }
 
-            // Timeout for this poll request
-            setTimeout(() => {
-                window.removeEventListener("message", handler);
-            }, pollInterval);
+    setOAuthStatus(message) {
+        const status = this.shadowRoot.querySelector(".oauth-status-text");
+        if (status) status.textContent = message;
+    }
+
+    pollOAuthToken() {
+        if (this._oauthPollTimer) clearTimeout(this._oauthPollTimer);
+        this._oauthPollTimer = null;
+        this._oauthPollInFlight = false;
+        this._oauthPollTimeouts = 0;
+
+        const scheduleNextPoll = (seconds) => {
+            if (!this.state.oauthFlow) return;
+            const delay = Math.max(5, Number(seconds || 5)) * 1000;
+            this._oauthPollTimer = setTimeout(poll, delay);
         };
 
-        // Poll every interval (first poll fires after pollInterval ms)
-        this._oauthPollInterval = setInterval(poll, pollInterval);
+        const stopWithError = (message) => {
+            if (this._oauthPollTimer) clearTimeout(this._oauthPollTimer);
+            this._oauthPollTimer = null;
+            this._oauthPollInFlight = false;
+            this.state.error = message;
+            this.state.oauthFlow = null;
+            this.render();
+        };
+
+        const poll = async () => {
+            const flow = this.state.oauthFlow;
+            if (!flow || this._oauthPollInFlight) return;
+            if (Date.now() >= Number(flow.expiresAt || 0)) {
+                stopWithError("The GitHub device code expired. Start again.");
+                return;
+            }
+
+            this._oauthPollInFlight = true;
+            const result = await this.requestOAuthToken();
+            this._oauthPollInFlight = false;
+            if (!this.state.oauthFlow) return;
+
+            if (result.timeout) {
+                this._oauthPollTimeouts += 1;
+                if (this._oauthPollTimeouts >= 3) {
+                    stopWithError(
+                        "GitHub did not answer the authorization check. Try again.",
+                    );
+                    return;
+                }
+                this.setOAuthStatus("Still checking GitHub authorization...");
+                scheduleNextPoll(flow.interval);
+                return;
+            }
+
+            this._oauthPollTimeouts = 0;
+            if (result.error) {
+                stopWithError(result.error);
+                return;
+            }
+
+            if (result.accessToken) {
+                if (this._oauthPollTimer) clearTimeout(this._oauthPollTimer);
+                this._oauthPollTimer = null;
+                this.state.oauthFlow = null;
+                this.state.token = result.accessToken;
+                this.saveData("", result.accessToken);
+                showGlobalNotification("Connected to GitHub!", "success");
+                await this.fetchRepositories();
+                return;
+            }
+
+            if (result.pending) {
+                flow.interval = Math.max(
+                    5,
+                    Number(result.interval || flow.interval || 5),
+                );
+                this.setOAuthStatus("Waiting for GitHub authorization...");
+                scheduleNextPoll(flow.interval);
+                return;
+            }
+
+            stopWithError("GitHub returned an unexpected authorization response.");
+        };
+
+        scheduleNextPoll(this.state.oauthFlow?.interval);
     }
 
     cancelOAuthFlow() {
-        if (this._oauthPollInterval) {
-            clearInterval(this._oauthPollInterval);
-            this._oauthPollInterval = null;
+        if (this._oauthPollTimer) {
+            clearTimeout(this._oauthPollTimer);
+            this._oauthPollTimer = null;
         }
+        this._oauthPollInFlight = false;
         if (this.state.oauthFlow) {
             window.postMessage(
                 { type: "OAUTH_CANCEL", requestId: Date.now().toString() },
@@ -2968,52 +3262,67 @@ class GitHubImportModal extends HTMLElement {
         }
     }
 
-    fillForm(repo) {
-        const titleInput = document.querySelector(
-            'input[placeholder="Give your project a name"]',
-        );
-        if (titleInput) {
-            titleInput.value = repo.name;
-            titleInput.dispatchEvent(new Event("input", { bubbles: true }));
-        }
+    async fillForm(repo) {
+        const [description, readmeUrl] = await Promise.all([
+            resolveImportDescription(repo),
+            resolveReadmeUrl(repo, this.state.token),
+        ]);
+        const importData = {
+            repo,
+            description,
+            demoUrl: resolveDemoLink(repo),
+            readmeUrl,
+            createdAt: Date.now(),
+        };
 
-        const demoLinkInput = findDemoLinkInput();
-        if (demoLinkInput) {
-            const demoUrl = resolveDemoLink(repo);
-            demoLinkInput.value = demoUrl;
-            demoLinkInput.dispatchEvent(new Event("input", { bubbles: true }));
-        }
-
-        const repoInput = findRepoInput();
-        if (repoInput) {
-            repoInput.value = repo.html_url;
-            repoInput.dispatchEvent(new Event("input", { bubbles: true }));
-        }
-
-        const readmeUrl = `https://raw.githubusercontent.com/${repo.full_name}/refs/heads/${repo.default_branch}/README.md`;
-        const readmeInput = findReadmeInput();
-        if (readmeInput) {
-            readmeInput.value = readmeUrl;
-            readmeInput.dispatchEvent(new Event("input", { bubbles: true }));
-        }
-
-        // Store repo for AI generation
         lastImportedRepo = repo;
 
-        // Inject "Generate with AI" button near description field
-        setTimeout(() => injectGenerateButton(repo), 300);
+        if (isSetupNamePage()) {
+            setNativeValue(document.querySelector("#title"), repo.name);
+            setNativeValue(document.querySelector("#description"), description);
+            savePendingImport(importData);
+            showGlobalNotification(
+                "Repository selected. Continue onboarding; links will be ready on the project page.",
+                "success",
+            );
+            return;
+        }
 
-        // Auto-generate description if configured
-        autoGenerateDescription(repo);
+        if (isNewProjectPage()) {
+            const form = findSoftwareProjectForm();
+            if (!form) {
+                throw new Error(
+                    "Stardance's software project form is not available yet.",
+                );
+            }
 
-        // Scan commits/contributors for AI usage and warn if any AI usage is detected
-        checkAIContributions(repo)
-            .then(showAIDeclarationWarning)
-            .catch(() => {});
+            setFormValue(form, "project[title]", repo.name);
+            setFormValue(form, "project[description]", description);
+            setFormValue(form, "project[demo_url]", importData.demoUrl);
+            setFormValue(form, "project[repo_url]", repo.html_url);
+            setFormValue(form, "project[readme_url]", readmeUrl);
+            showGlobalNotification("Creating the Stardance project...", "info");
 
-        showGlobalNotification("Project imported!", "success");
+            const submitButton = form.querySelector('button[type="submit"]');
+            if (typeof form.requestSubmit === "function") {
+                if (submitButton) form.requestSubmit(submitButton);
+                else form.requestSubmit();
+            } else {
+                form.submit();
+            }
+            return;
+        }
 
-        trackExtensionUsage();
+        if (isProjectPage() && !document.querySelector("#project_title")) {
+            savePendingImport(importData);
+            const url = new URL(window.location.href);
+            url.searchParams.set("editing", "true");
+            url.searchParams.set("github_import", "1");
+            window.location.assign(url.toString());
+            return;
+        }
+
+        applyImportToProjectForm(importData);
     }
 
     getGitHubLogo() {
@@ -3049,7 +3358,7 @@ class GitHubImportModal extends HTMLElement {
                         <button class="btn btn-secondary cancel-btn">Cancel</button>
                         <button class="btn btn-primary import-btn" ${selectedRepo ? "" : "disabled"}>
                             ${this.getGitHubLogo()}
-                            Import Project
+                            ${getImportActionLabel()}
                         </button>
                     </footer>
                 </div>
@@ -3058,12 +3367,16 @@ class GitHubImportModal extends HTMLElement {
     }
 
     renderLoading() {
+        const message =
+            this.state.view === "setup" && !this.state.token
+                ? "Starting secure GitHub sign-in..."
+                : "Loading repositories...";
         return `
-            <div class="loading-state">
+            <div class="loading-state" role="status" aria-live="polite">
                 <svg class="spinner" width="32" height="32" viewBox="0 0 16 16" fill="none" stroke="#58a6ff" stroke-width="1.5">
                     <path d="M8 2a6 6 0 1 0 6 6" stroke-linecap="round"></path>
                 </svg>
-                <p>Loading repositories...</p>
+                <p>${message}</p>
             </div>
         `;
     }
@@ -3112,7 +3425,7 @@ class GitHubImportModal extends HTMLElement {
                         autofocus
                     >
                     <p class="helper-text">
-                        <a href="https://github.com/settings/tokens/new?description=Flavortown%20GitHub%20Exporter&scopes=public_repo" target="_blank" style="color: var(--color-accent-fg);">Create a classic token</a>
+                        <a href="https://github.com/settings/tokens/new?description=Stardance%20GitHub%20Importer&scopes=public_repo" target="_blank" style="color: var(--color-accent-fg);">Create a classic token</a>
                     </p>
                 </div>
                 ${this.state.error ? `<p class="error-text">${this.state.error}</p>` : ""}
@@ -3153,11 +3466,11 @@ class GitHubImportModal extends HTMLElement {
                         ${this.getGitHubLogo()}
                         Open GitHub Device Activation
                     </a>
-                    <div style="display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--color-fg-muted); font-size: 12px;">
+                    <div role="status" aria-live="polite" style="display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--color-fg-muted); font-size: 13px; font-weight: 500;">
                         <svg class="spinner" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
                             <path d="M8 2a6 6 0 1 0 6 6" stroke-linecap="round"></path>
                         </svg>
-                        <span>Waiting for authorization...</span>
+                        <span class="oauth-status-text">Waiting for GitHub authorization...</span>
                     </div>
                     ${this.state.error ? `<p class="error-text" style="margin-top: 12px;">${this.state.error}</p>` : ""}
                 </div>
@@ -3450,6 +3763,140 @@ function injectImportButton() {
     heading.appendChild(issueBtn);
 }
 
+function ensureStardanceControlStyles() {
+    if (document.querySelector("#stardance-github-import-styles")) return;
+    const style = document.createElement("style");
+    style.id = "stardance-github-import-styles";
+    style.textContent = `
+        .sd-import-toolbar {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin: 12px 0;
+            font-family: "Exo 2", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        }
+        .project-show__panel-actions > .sd-import-toolbar {
+            justify-content: flex-start;
+            margin: 0 auto 0 0;
+        }
+        .sd-import-action {
+            min-height: 36px;
+            padding: 7px 14px;
+            border: 1px solid #606684;
+            border-radius: 999px;
+            background: #343651;
+            color: #fff;
+            font: inherit;
+            font-size: 13px;
+            font-weight: 650;
+            cursor: pointer;
+            transition: background 180ms cubic-bezier(0.22, 1, 0.36, 1),
+                        border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+                        color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .sd-import-action:hover {
+            background: #454863;
+            border-color: #f4ebb9;
+        }
+        .sd-import-action--primary {
+            border-color: #f4ebb9;
+            background: #f4ebb9;
+            color: #08061e;
+        }
+        .sd-import-action--primary:hover {
+            background: #fefce7;
+            color: #08061e;
+        }
+        .sd-import-action:focus-visible {
+            outline: 3px solid #ffe564;
+            outline-offset: 2px;
+        }
+        @media (max-width: 640px) {
+            .project-show__panel-actions > .sd-import-toolbar {
+                width: 100%;
+                margin-bottom: 8px;
+            }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .sd-import-action { transition: none; }
+        }
+    `;
+    document.head.appendChild(style);
+}
+
+function makeStardanceAction(label, title, onClick, primary = false) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `sd-import-action${primary ? " sd-import-action--primary" : ""}`;
+    button.textContent = label;
+    button.title = title;
+    button.setAttribute("aria-label", title);
+    button.addEventListener("click", onClick);
+    return button;
+}
+
+function openGitHubImportModal() {
+    if (document.querySelector("github-import-modal")) return;
+    document.body.appendChild(document.createElement("github-import-modal"));
+}
+
+function injectStardanceControls() {
+    if (document.querySelector("#stardance-github-import-controls")) return;
+
+    let target = null;
+    let before = null;
+    if (isNewProjectPage()) {
+        target = document.querySelector(".project-creation__header");
+    } else if (isSetupNamePage()) {
+        before = document.querySelector(".project-setup-name__form");
+        target = before?.parentElement || null;
+    } else if (isProjectPage()) {
+        target = document.querySelector(".project-show__panel-actions");
+    }
+    if (!target) return;
+
+    ensureStardanceControlStyles();
+    const toolbar = document.createElement("div");
+    toolbar.id = "stardance-github-import-controls";
+    toolbar.className = "sd-import-toolbar";
+    toolbar.setAttribute("role", "group");
+    toolbar.setAttribute("aria-label", "Stardance GitHub Importer");
+    toolbar.appendChild(
+        makeStardanceAction(
+            "Import GitHub",
+            isNewProjectPage()
+                ? "Create a Stardance software project from GitHub"
+                : "Fill this Stardance project from GitHub",
+            openGitHubImportModal,
+            true,
+        ),
+    );
+    toolbar.appendChild(
+        makeStardanceAction("AI settings", "Open AI settings", () => {
+            if (!document.querySelector("ai-settings-modal")) {
+                document.body.appendChild(
+                    document.createElement("ai-settings-modal"),
+                );
+            }
+        }),
+    );
+    toolbar.appendChild(
+        makeStardanceAction("What's new", "Open the changelog", () => {
+            showChangelogModal();
+        }),
+    );
+    toolbar.appendChild(
+        makeStardanceAction("Report issue", "Report an extension issue", () => {
+            showReportIssueModal();
+        }),
+    );
+
+    if (before) target.insertBefore(toolbar, before);
+    else target.appendChild(toolbar);
+}
+
 async function triggerAIGeneration() {
     if (!lastImportedRepo) {
         showGlobalNotification(
@@ -3550,7 +3997,7 @@ function showChangelogModal() {
                     ${entry === CHANGELOG[0] ? '<span style="padding:2px 8px;border-radius:12px;font-size:11px;font-weight:500;background:rgba(46,160,67,0.15);color:#2ea043;">Latest</span>' : ""}
                 </div>
                 <ul style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px;">
-                    ${entry.changes.map((c) => `<li style="color:#8b949e;font-size:12px;">${c}</li>`).join("")}
+                    ${entry.changes.map((c) => `<li style="color:#d5d3dd;font-size:12px;">${c}</li>`).join("")}
                 </ul>
             </div>
         `;
@@ -3567,7 +4014,7 @@ function showChangelogModal() {
                 </svg>
                 <span>Changelog</span>
             </div>
-            <button class="changelog-close-btn" style="background:none;border:none;color:#8b949e;cursor:pointer;padding:4px;border-radius:6px;display:flex;">
+            <button class="changelog-close-btn" style="background:none;border:none;color:#d5d3dd;cursor:pointer;padding:4px;border-radius:6px;display:flex;">
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M3.72 3.72a.75.75 0 0 1 1.06 0L8 6.94l3.22-3.22a.749.749 0 1 1 1.06 1.06L9.06 8l3.22 3.22a.749.749 0 1 1-1.06 1.06L8 9.06l-3.22 3.22a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042L6.94 8 3.72 4.78a.75.75 0 0 1 0-1.06Z"></path></svg>
             </button>
         </div>
@@ -3575,7 +4022,7 @@ function showChangelogModal() {
             ${changesHtml}
         </div>
         <div style="padding:12px 16px;background:#161b22;border-top:1px solid #30363d;text-align:center;">
-            <span style="font-size:11px;color:#8b949e;">Flavortown GitHub Exporter v${CHANGELOG[0].version}</span>
+            <span style="font-size:11px;color:#c1c1c9;">Stardance GitHub Importer v${CHANGELOG[0].version}</span>
         </div>
     `;
 
@@ -3834,7 +4281,7 @@ function showReportIssueModal() {
             .map(
                 (f) => `
             <div style="display:flex;flex-direction:column;gap:4px;">
-                <label style="font-size:12px;font-weight:600;color:#8b949e;">${f.label}</label>
+                <label style="font-size:12px;font-weight:600;color:#d5d3dd;">${f.label}</label>
                 <textarea data-field="${f.id}" rows="${f.rows}" placeholder="${f.placeholder}" style="
                     background:#161b22;border:1px solid #30363d;border-radius:6px;padding:8px 12px;
                     color:#c9d1d9;font-family:inherit;font-size:13px;outline:none;resize:vertical;
@@ -3855,7 +4302,7 @@ function showReportIssueModal() {
         }
         container.innerHTML = `
             <div style="display:flex;flex-direction:column;gap:6px;">
-                <label style="font-size:12px;font-weight:600;color:#8b949e;">Labels</label>
+                <label style="font-size:12px;font-weight:600;color:#d5d3dd;">Labels</label>
                 <div style="display:flex;flex-wrap:wrap;gap:6px;">
                     ${S.repoLabels
                         .map((l) => {
@@ -3900,20 +4347,20 @@ function showReportIssueModal() {
                     </svg>
                     <span>Report an Issue</span>
                 </div>
-                <button class="issue-close-btn" style="background:none;border:none;color:#8b949e;cursor:pointer;padding:4px;border-radius:6px;display:flex;">
+                <button class="issue-close-btn" style="background:none;border:none;color:#d5d3dd;cursor:pointer;padding:4px;border-radius:6px;display:flex;">
                     <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M3.72 3.72a.75.75 0 0 1 1.06 0L8 6.94l3.22-3.22a.749.749 0 1 1 1.06 1.06L9.06 8l3.22 3.22a.749.749 0 1 1-1.06 1.06L8 9.06l-3.22 3.22a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042L6.94 8 3.72 4.78a.75.75 0 0 1 0-1.06Z"></path></svg>
                 </button>
             </div>
             <div style="padding:20px;flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:14px;">
                 <div style="display:flex;flex-direction:column;gap:6px;">
-                    <label style="font-size:12px;font-weight:600;color:#8b949e;">Issue type</label>
+                    <label style="font-size:12px;font-weight:600;color:#d5d3dd;">Issue type</label>
                     <div id="issue-type-select" style="display:flex;gap:8px;flex-wrap:wrap;">
                         ${ISSUE_TEMPLATES.map(
                             (t, i) => `
                             <button data-idx="${i}" class="issue-type-btn" style="
                                 flex:1;min-width:100px;padding:10px 8px;background:${i === S.type ? "#1f2937" : "#0d1117"};
                                 border:1px solid ${i === S.type ? "#58a6ff" : "#30363d"};border-radius:8px;
-                                color:${i === S.type ? "#58a6ff" : "#8b949e"};cursor:pointer;text-align:center;
+                                color:${i === S.type ? "#f4ebb9" : "#d5d3dd"};cursor:pointer;text-align:center;
                                 font-family:inherit;font-size:12px;transition:all 0.15s;
                             ">
                                 <div style="font-size:16px;margin-bottom:2px;">${t.icon}</div>
@@ -3925,7 +4372,7 @@ function showReportIssueModal() {
                     </div>
                 </div>
                 <div style="display:flex;flex-direction:column;gap:6px;">
-                    <label style="font-size:12px;font-weight:600;color:#8b949e;">Title</label>
+                    <label style="font-size:12px;font-weight:600;color:#d5d3dd;">Title</label>
                     <input id="issue-title-input" type="text" placeholder="Brief summary" style="
                         background:#161b22;border:1px solid #30363d;border-radius:6px;padding:8px 12px;
                         color:#c9d1d9;font-family:inherit;font-size:13px;outline:none;width:100%;box-sizing:border-box;
@@ -3937,20 +4384,20 @@ function showReportIssueModal() {
                 <div id="issue-labels-section"></div>
                 <div style="display:flex;gap:10px;align-items:end;">
                     <div style="flex:1;display:flex;flex-direction:column;gap:4px;">
-                        <label style="font-size:11px;font-weight:600;color:#8b949e;">Browser</label>
+                        <label style="font-size:11px;font-weight:600;color:#d5d3dd;">Browser</label>
                         <select id="issue-browser" style="${_issueSelectStyle}">
                             ${ISSUE_BROWSERS.map((b) => `<option value="${b}" ${b === S.browser ? "selected" : ""}>${b}</option>`).join("")}
                         </select>
                         ${S.browser === "Other" ? `<input id="issue-browser-custom" type="text" placeholder="Your browser name" value="${escapeHtml(S.browserCustom)}" style="${_iStyle}">` : ""}
                     </div>
                     <div style="flex:1;display:flex;flex-direction:column;gap:4px;">
-                        <label style="font-size:11px;font-weight:600;color:#8b949e;">OS</label>
+                        <label style="font-size:11px;font-weight:600;color:#d5d3dd;">OS</label>
                         <select id="issue-os" style="${_issueSelectStyle}">
                             ${ISSUE_OS_LIST.map((o) => `<option value="${o}" ${o === S.os ? "selected" : ""}>${o}</option>`).join("")}
                         </select>
                         ${S.os === "Other" ? `<input id="issue-os-custom" type="text" placeholder="Your OS name" value="${escapeHtml(S.osCustom)}" style="${_iStyle}">` : ""}
                     </div>
-                    <div style="display:flex;align-items:center;padding:6px 10px;background:#161b22;border:1px solid #30363d;border-radius:6px;font-size:11px;color:#8b949e;white-space:nowrap;">v${version}</div>
+                    <div style="display:flex;align-items:center;padding:6px 10px;background:#343651;border:1px solid #606684;border-radius:6px;font-size:11px;color:#d5d3dd;white-space:nowrap;">v${version}</div>
                 </div>
             </div>
             <div style="padding:12px 16px;background:#161b22;border-top:1px solid #30363d;display:flex;justify-content:flex-end;gap:8px;">
@@ -4086,26 +4533,42 @@ function showReportIssueModal() {
     });
 }
 
-if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", injectImportButton);
-} else {
-    injectImportButton();
-}
+let stardanceInitTimer = null;
 
-setTimeout(injectImportButton, 500);
-setTimeout(injectImportButton, 1500);
-
-if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", injectAIDeclarationButton);
-    document.addEventListener("DOMContentLoaded", attachRepoInputWatcher);
-} else {
+function initializeStardanceImporter() {
+    injectStardanceControls();
     injectAIDeclarationButton();
     attachRepoInputWatcher();
+    continuePendingImport();
 }
 
-setTimeout(injectAIDeclarationButton, 500);
-setTimeout(injectAIDeclarationButton, 1500);
-setTimeout(attachRepoInputWatcher, 500);
-setTimeout(attachRepoInputWatcher, 1500);
+function scheduleStardanceInitialization() {
+    if (stardanceInitTimer) clearTimeout(stardanceInitTimer);
+    stardanceInitTimer = setTimeout(initializeStardanceImporter, 80);
+}
 
-trackExtensionUsage();
+if (document.readyState === "loading") {
+    document.addEventListener(
+        "DOMContentLoaded",
+        initializeStardanceImporter,
+        { once: true },
+    );
+} else {
+    initializeStardanceImporter();
+}
+
+document.addEventListener("turbo:load", scheduleStardanceInitialization);
+document.addEventListener("turbo:frame-load", scheduleStardanceInitialization);
+
+if (document.body && !window.__stardanceImporterObserver) {
+    window.__stardanceImporterObserver = new MutationObserver(
+        scheduleStardanceInitialization,
+    );
+    window.__stardanceImporterObserver.observe(document.body, {
+        childList: true,
+        subtree: true,
+    });
+}
+
+setTimeout(initializeStardanceImporter, 400);
+setTimeout(initializeStardanceImporter, 1200);

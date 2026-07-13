@@ -1,5 +1,5 @@
 /**
- * Flavortown GitHub Exporter - Background Service Worker
+ * Stardance GitHub Importer - Background Service Worker
  * Handles AI API calls, dynamic model fetching, and OAuth Device Flow
  */
 
@@ -117,6 +117,7 @@ async function startDeviceFlow(clientId, scopes = "public_repo read:user") {
         userCode: data.user_code,
         verificationUri: data.verification_uri,
         expiresIn: data.expires_in,
+        interval: data.interval || 5,
     };
 }
 
@@ -144,6 +145,10 @@ async function pollForToken(clientId) {
             grant_type: "urn:ietf:params:oauth:grant-type:device_code",
         }),
     });
+
+    if (!resp.ok) {
+        throw new Error(`GitHub token request failed (${resp.status}).`);
+    }
 
     const data = await resp.json();
 
@@ -197,7 +202,7 @@ function buildDeclarationPrompt(title, description) {
         .filter(Boolean)
         .join("\n");
 
-    return `Help a developer write an honest AI declaration for their project submission on Flavortown (a Hack Club program).
+    return `Help a developer draft an honest AI usage declaration for their Stardance project (a Hack Club program).
 
 ${context || "No project info provided."}
 
@@ -250,32 +255,7 @@ async function callProvider(settings, prompt, githubToken) {
 
     switch (provider) {
         case "copilot": {
-            // Use GitHub token directly with models.github.ai (supports CORS)
-            const resp = await fetch(
-                `${COPILOT_API_BASE}/inference/chat/completions`,
-                {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                        Authorization: `Bearer ${githubToken}`,
-                    },
-                    body: JSON.stringify({
-                        model: model || "gpt-5-mini",
-                        messages: [{ role: "user", content: prompt }],
-                        max_completion_tokens: 500,
-                    }),
-                },
-            );
-            if (!resp.ok) {
-                const err = await resp.json().catch(() => ({}));
-                const fallback =
-                    resp.status === 429
-                        ? "GitHub Copilot: rate limit reached. Please wait a moment and try again."
-                        : `GitHub Copilot: ${resp.status}. Check your Copilot subscription.`;
-                throw new Error(err.error?.message || fallback);
-            }
-            const data = await resp.json();
-            return data.choices[0].message.content.trim();
+            return callGitHubModels(model, prompt, githubToken);
         }
 
         case "ollama": {
@@ -374,8 +354,8 @@ async function callProvider(settings, prompt, githubToken) {
                     headers: {
                         "Content-Type": "application/json",
                         Authorization: `Bearer ${apiKey}`,
-                        "HTTP-Referer": "https://flavortown.hackclub.com",
-                        "X-Title": "Flavortown GitHub Exporter",
+                        "HTTP-Referer": "https://stardance.hackclub.com",
+                        "X-Title": "Stardance GitHub Importer",
                     },
                     body: JSON.stringify({
                         model: model || "meta-llama/llama-3-8b-instruct:free",
@@ -402,72 +382,191 @@ async function callProvider(settings, prompt, githubToken) {
 
 // ─── Dynamic Model Fetching ─────────────────────────────────────────────────
 
-// Known Copilot models - only the ones that work reliably
-// Free models: GPT-4.1, GPT-4o, GPT-5 Mini
-const COPILOT_MODELS = [
-    { id: "gpt-4.1", name: "GPT-4.1", free: true },
-    { id: "gpt-4o", name: "GPT-4o", free: true },
-    { id: "gpt-5-mini", name: "GPT-5 Mini", free: true },
+const GITHUB_MODELS_API_BASE = "https://models.github.ai";
+const GITHUB_MODELS_API_VERSION = "2026-03-10";
+const GITHUB_AUTO_MODEL = {
+    id: "auto",
+    name: "Auto (Student / Free compatible)",
+    automatic: true,
+    recommended: true,
+};
+const GITHUB_MODELS_FALLBACK = [
+    GITHUB_AUTO_MODEL,
+    { id: "openai/gpt-4.1", name: "OpenAI GPT-4.1" },
+];
+const GITHUB_AUTO_MODEL_PREFERENCES = [
+    "openai/gpt-4.1-mini",
+    "openai/gpt-5-mini",
+    "openai/gpt-4.1",
+    "openai/gpt-4o-mini",
 ];
 
-// Copilot API endpoints - using models.github.ai (supports CORS)
-const COPILOT_API_BASE = "https://models.github.ai";
-
-// Simplified Copilot subscription check - uses models.github.ai API
-async function getCopilotSubscription(githubToken) {
-    try {
-        // Try to call the models API - if it works, user has Copilot access
-        const resp = await fetch(`${COPILOT_API_BASE}/catalog/models`, {
-            headers: {
-                Authorization: `Bearer ${githubToken}`,
-                Accept: "application/vnd.github+json",
-            },
-        });
-
-        if (resp.ok) {
-            return { hasCopilot: true, plan: "unknown" };
-        }
-
-        return { hasCopilot: false, plan: "none" };
-    } catch (e) {
-        console.error("Failed to get Copilot subscription:", e);
-        return { hasCopilot: false, plan: "unknown" };
-    }
+function getGitHubModelsHeaders(githubToken, includeContentType = false) {
+    return {
+        Accept: "application/vnd.github+json",
+        Authorization: `Bearer ${githubToken}`,
+        "X-GitHub-Api-Version": GITHUB_MODELS_API_VERSION,
+        ...(includeContentType ? { "Content-Type": "application/json" } : {}),
+    };
 }
 
-async function fetchCopilotModels(githubToken) {
-    // Check if user has Copilot
-    const { hasCopilot } = await getCopilotSubscription(githubToken);
+function readGitHubError(data) {
+    return data?.error?.message || data?.message || data?.error_description || "";
+}
 
-    if (!hasCopilot) {
-        return COPILOT_MODELS.map((m) => ({ ...m, free: false }));
+function normalizeGitHubCatalog(data) {
+    const models = Array.isArray(data)
+        ? data
+        : Array.isArray(data?.data)
+          ? data.data
+          : [];
+
+    return models.filter((model) => {
+        if (!model || typeof model.id !== "string") return false;
+        if (/embed/i.test(model.id) || model.tags?.includes("embeddings")) {
+            return false;
+        }
+        const outputs = model.supported_output_modalities;
+        return !Array.isArray(outputs) || outputs.includes("text");
+    });
+}
+
+function rankGitHubModels(models) {
+    const preference = new Map(
+        GITHUB_AUTO_MODEL_PREFERENCES.map((id, index) => [id, index]),
+    );
+    const tierRank = { high: 0, low: 1 };
+
+    return [...models].sort((a, b) => {
+        const preferredA = preference.get(a.id) ?? 100;
+        const preferredB = preference.get(b.id) ?? 100;
+        if (preferredA !== preferredB) return preferredA - preferredB;
+
+        const tierA = tierRank[a.rate_limit_tier] ?? 2;
+        const tierB = tierRank[b.rate_limit_tier] ?? 2;
+        if (tierA !== tierB) return tierA - tierB;
+
+        return String(a.name || a.id).localeCompare(String(b.name || b.id));
+    });
+}
+
+async function fetchGitHubModelsCatalog(githubToken) {
+    if (!githubToken) {
+        throw new Error("Connect to GitHub before using GitHub Models.");
     }
 
-    // Try to fetch available models from GitHub Models API
-    try {
-        const resp = await fetch(`${COPILOT_API_BASE}/catalog/models`, {
-            headers: {
-                Authorization: `Bearer ${githubToken}`,
-                Accept: "application/vnd.github+json",
-            },
-        });
+    const resp = await fetch(`${GITHUB_MODELS_API_BASE}/catalog/models`, {
+        headers: getGitHubModelsHeaders(githubToken),
+    });
+    if (!resp.ok) {
+        const data = await resp.json().catch(() => ({}));
+        const detail = readGitHubError(data);
+        if (resp.status === 401) {
+            throw new Error("Your GitHub connection expired. Connect again.");
+        }
+        if (resp.status === 403) {
+            throw new Error(
+                detail ||
+                    "GitHub Models is not available for this connection. GitHub Models access is separate from Copilot.",
+            );
+        }
+        throw new Error(detail || `GitHub Models catalog: ${resp.status}.`);
+    }
 
+    const models = normalizeGitHubCatalog(await resp.json());
+    if (models.length === 0) {
+        throw new Error("GitHub returned no compatible text models.");
+    }
+    return rankGitHubModels(models);
+}
+
+async function callGitHubModels(requestedModel, prompt, githubToken) {
+    if (!githubToken) {
+        throw new Error("Connect to GitHub before using GitHub Models.");
+    }
+
+    const legacyModel =
+        !requestedModel || !String(requestedModel).includes("/");
+    const auto = requestedModel === "auto" || legacyModel;
+    const candidates = auto
+        ? (await fetchGitHubModelsCatalog(githubToken)).slice(0, 4)
+        : [{ id: requestedModel }];
+
+    let lastError = null;
+    let lastStatus = null;
+    for (const candidate of candidates) {
+        const resp = await fetch(
+            `${GITHUB_MODELS_API_BASE}/inference/chat/completions`,
+            {
+                method: "POST",
+                headers: getGitHubModelsHeaders(githubToken, true),
+                body: JSON.stringify({
+                    model: candidate.id,
+                    messages: [{ role: "user", content: prompt }],
+                    max_completion_tokens: 500,
+                }),
+            },
+        );
         if (resp.ok) {
             const data = await resp.json();
-            const availableModels = data.data || [];
-            const availableIds = new Set(availableModels.map((m) => m.id));
-
-            return COPILOT_MODELS.map((m) => ({
-                ...m,
-                available: availableIds.has(m.id),
-            }));
+            const content = data?.choices?.[0]?.message?.content;
+            if (typeof content !== "string" || !content.trim()) {
+                throw new Error("GitHub Models returned an empty response.");
+            }
+            return content.trim();
         }
-    } catch (e) {
-        console.error("Failed to fetch Copilot models:", e);
+
+        const data = await resp.json().catch(() => ({}));
+        const detail = readGitHubError(data);
+        lastError = detail || `GitHub Models: ${resp.status}.`;
+        lastStatus = resp.status;
+
+        if (resp.status === 401) {
+            throw new Error("Your GitHub connection expired. Connect again.");
+        }
+        if (auto && [403, 404, 422, 429].includes(resp.status)) {
+            continue;
+        }
+        if (resp.status === 403) {
+            throw new Error(
+                detail ||
+                    "GitHub Models denied this request. Its access and billing are separate from Copilot Student.",
+            );
+        }
+        if (resp.status === 429) {
+            throw new Error(
+                "GitHub Models rate limit reached. Wait a moment or choose another AI provider.",
+            );
+        }
+        throw new Error(lastError);
     }
 
-    // Fallback to static list
-    return COPILOT_MODELS;
+    if (lastStatus === 403) {
+        throw new Error(
+            lastError ||
+                "GitHub Models denied every compatible model. Its access and billing are separate from Copilot Student.",
+        );
+    }
+    if (lastStatus === 429) {
+        throw new Error(
+            "All compatible GitHub models are currently rate limited. Wait a moment or choose another AI provider.",
+        );
+    }
+    throw new Error(
+        lastError || "No compatible GitHub model accepted the request.",
+    );
+}
+
+async function fetchGitHubModels(githubToken) {
+    const catalog = await fetchGitHubModelsCatalog(githubToken);
+    return [
+        GITHUB_AUTO_MODEL,
+        ...catalog.slice(0, 60).map((model) => ({
+            id: model.id,
+            name: model.name || model.id,
+            rateLimitTier: model.rate_limit_tier || null,
+        })),
+    ];
 }
 
 async function fetchModels(settings, githubToken) {
@@ -476,28 +575,21 @@ async function fetchModels(settings, githubToken) {
     switch (provider) {
         case "copilot": {
             if (!githubToken) {
-                // No token - all models shown as not free
                 return {
-                    models: COPILOT_MODELS.map((m) => ({ ...m, free: false })),
-                    error: null,
+                    models: GITHUB_MODELS_FALLBACK,
+                    error: "Connect to GitHub to load the available models.",
                 };
             }
 
             try {
-                const models = await fetchCopilotModels(githubToken);
-
-                // Sort: free first, then by name
-                models.sort((a, b) => {
-                    if (a.free && !b.free) return -1;
-                    if (!a.free && b.free) return 1;
-                    return a.name.localeCompare(b.name);
-                });
-
-                return { models, error: null };
+                return {
+                    models: await fetchGitHubModels(githubToken),
+                    error: null,
+                };
             } catch (e) {
                 return {
-                    models: COPILOT_MODELS.map((m) => ({ ...m, free: false })),
-                    error: `Could not fetch Copilot models: ${e.message}`,
+                    models: GITHUB_MODELS_FALLBACK,
+                    error: e.message,
                 };
             }
         }

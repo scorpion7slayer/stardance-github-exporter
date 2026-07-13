@@ -8,13 +8,17 @@
                 "required": ["none"]
             },
             "id": "flavortown-github-exporter@hackclub.com",
-            "strict_min_version": "140.0"
+            "strict_min_version": "142.0"
         }
     },
     "content_scripts": [
         {
             "js": ["content/content.js"],
-            "matches": ["https://flavortown.hackclub.com/projects/new*"],
+            "matches": [
+                "https://stardance.hackclub.com/projects/new*",
+                "https://stardance.hackclub.com/projects/setup*",
+                "https://stardance.hackclub.com/projects/*"
+            ],
             "run_at": "document_end"
         }
     ],
@@ -27,11 +31,12 @@
             }
         ]
     },
-    "description": "Import your GitHub projects to Flavortown with one click and auto-generate descriptions with AI",
+    "default_locale": "en",
+    "description": "__MSG_extensionDescription__",
     "host_permissions": [
         "https://api.github.com/*",
         "https://github.com/*",
-        "https://flavortown.hackclub.com/*",
+        "https://stardance.hackclub.com/*",
         "https://raw.githubusercontent.com/*",
         "https://models.github.ai/*",
         "http://localhost/*",
@@ -47,12 +52,12 @@
         "48": "icons/icon48.png"
     },
     "manifest_version": 3,
-    "name": "Flavortown GitHub Exporter",
+    "name": "__MSG_extensionName__",
     "permissions": ["storage", "declarativeNetRequest"],
-    "version": "2.5.0",
+    "version": "3.1.1",
     "web_accessible_resources": [
         {
-            "matches": ["https://flavortown.hackclub.com/*"],
+            "matches": ["https://stardance.hackclub.com/*"],
             "resources": ["content/injected.js"]
         }
     ]
