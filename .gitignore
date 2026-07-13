@@ -16,12 +16,14 @@ CLAUDE.md
 # Node
 node_modules/
 
-# Build artifacts
+# Build and packaging artifacts
 dist/
 build/
+web-ext-artifacts/
 *.zip
+*.crx
+*.xpi
+*.pem
 
-# Browser extension files
-flavortown-github-export-extension.crx
-flavortown-github-export-extension.pem
-flavortown-github-export-extension.zip
+# Browser-generated extension metadata
+_metadata/

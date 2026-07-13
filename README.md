@@ -2,7 +2,7 @@
 
 ## Turn a GitHub repository into a Stardance project
 
-[![Chrome — Available](https://img.shields.io/badge/Chrome-Available-brightgreen?style=for-the-badge&logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/ohkkaaibkhikfeemhpfpdhbpopjngaia?utm_source=item-share-cb) [![Firefox — Available](https://img.shields.io/badge/Firefox-Available-brightgreen?style=for-the-badge&logo=firefox&logoColor=white)](https://addons.mozilla.org/en-US/firefox/addon/stardance-github-importer/) [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Version](https://img.shields.io/badge/Version-3.1.1-orange?style=for-the-badge)](CHANGELOG)
+[![Chrome — Available](https://img.shields.io/badge/Chrome-Available-brightgreen?style=for-the-badge&logo=googlechrome&logoColor=white)][chrome-store] [![Firefox — Available](https://img.shields.io/badge/Firefox-Available-brightgreen?style=for-the-badge&logo=firefox&logoColor=white)][firefox-store] [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Version](https://img.shields.io/badge/Version-3.1.1-orange?style=for-the-badge)](CHANGELOG)
 
 ---
 
@@ -21,7 +21,7 @@
   - README link
 - 🏷️ **Language Detection** - Shows programming languages with color badges
 - ⭐ **Star Count Display** - See your repo's stars at a glance
-- 🔒 **Secure** - Your GitHub token is stored locally in your browser and never sent to third parties
+- 🔒 **Local Credentials** - Your GitHub token and optional provider keys stay in browser storage and are sent only to the service you explicitly use
 - 🎨 **Beautiful UI** - Clean, GitHub-inspired interface with dark mode support
 - 🪐 **Turbo-Aware** - Reappears when Stardance updates the project editor without a full page reload
 - ⚡ **Fast & Lightweight** - Only active on Stardance project pages
@@ -49,13 +49,13 @@
 
 ### Chrome / Edge / Brave
 
-1. Visit the [Chrome Web Store](https://chromewebstore.google.com/detail/ohkkaaibkhikfeemhpfpdhbpopjngaia?utm_source=item-share-cb)
+1. Visit the [Chrome Web Store][chrome-store]
 2. Click **"Add to Chrome"** (or "Add to Edge" / "Add to Brave")
 3. Confirm the installation
 
 ### Firefox
 
-1. Visit the [Firefox Add-ons Store](https://addons.mozilla.org/en-US/firefox/addon/stardance-github-importer/)
+1. Visit the [Firefox Add-ons Store][firefox-store]
 2. Click **"Add to Firefox"**
 3. Confirm the installation
 
@@ -105,8 +105,9 @@ The extension will load all your public repositories with:
 
 ## 🔐 Privacy & Security
 
-- **Local Storage Only** - Your GitHub token is stored securely in your browser's local storage
-- **No Data Collection** - We don't collect, store, or transmit your personal information
+- **Local Storage** - GitHub credentials, AI settings, and optional provider keys are stored in the browser
+- **No Analytics or Advertising** - The extension contains no telemetry, tracking, or advertising SDK
+- **Direct Connections** - Repository data and prompts are sent only to GitHub or the AI provider you explicitly select
 - **Minimal Permissions** - The extension only requests permissions needed for `stardance.hackclub.com`, GitHub, and the AI provider you configure
 - **Open Source** - Full source code is available for review in this repository
 
@@ -136,9 +137,10 @@ Want to contribute or run the extension locally?
     - Select the extension directory
 
 3. **Load in Firefox**
+    - Make a temporary copy of the extension and replace its `manifest.json` with `manifest-firefox.json`
     - Open `about:debugging#/runtime/this-firefox`
     - Click "Load Temporary Add-on"
-    - Select the `manifest.json` file
+    - Select the Firefox-specific `manifest.json` from that temporary copy
 
 ---
 
@@ -208,11 +210,15 @@ Built with ❤️ for the [Hack Club](https://hackclub.com/) community
 
 **Links:**
 
-- [Chrome Web Store](https://chromewebstore.google.com/detail/ohkkaaibkhikfeemhpfpdhbpopjngaia?utm_source=item-share-cb)
-- [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/stardance-github-importer/)
-- [Stardance](https://stardance.hackclub.com/)
+- [Chrome Web Store][chrome-store]
+- [Firefox Add-ons][firefox-store]
+- [Stardance][stardance]
 - [Report an Issue](https://github.com/scorpion7slayer/flavortown-github-exporter/issues)
 
 ---
 
 **Enjoying the extension? Give us a ⭐ on GitHub!**
+
+[chrome-store]: https://chromewebstore.google.com/detail/stardance-github-importer/ohkkaaibkhikfeemhpfpdhbpopjngaia
+[firefox-store]: https://addons.mozilla.org/en-US/firefox/addon/stardance-github-importer/
+[stardance]: https://stardance.hackclub.com/
