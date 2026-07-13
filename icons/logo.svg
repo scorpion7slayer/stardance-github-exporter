@@ -3,10 +3,11 @@
  "http://www.w3.org/TR/2001/REC-SVG-20010904/DTD/svg10.dtd">
 <svg version="1.0" xmlns="http://www.w3.org/2000/svg"
  width="1080.000000pt" height="1080.000000pt" viewBox="0 0 1080.000000 1080.000000"
- preserveAspectRatio="xMidYMid meet">
+preserveAspectRatio="xMidYMid meet">
 
+<rect width="1080" height="1080" rx="240" fill="#08061e"/>
 <g transform="translate(0.000000,1080.000000) scale(0.100000,-0.100000)"
-fill="#000000" stroke="none">
+fill="#f4ebb9" stroke="none">
 <path d="M5185 7549 c-351 -37 -680 -154 -970 -346 -370 -245 -635 -563 -810
 -973 -186 -436 -214 -956 -78 -1435 124 -435 404 -841 770 -1116 216 -163 551
 -329 664 -329 31 0 47 7 70 29 l29 29 0 222 0 221 -72 -8 c-115 -13 -286 -8

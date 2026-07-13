@@ -1,14 +1,14 @@
-# Privacy Policy — Flavortown GitHub Exporter
+# Privacy Policy — Stardance GitHub Importer
 
-**Last updated:** February 19, 2026
+**Last updated:** July 13, 2026
 
-This Privacy Policy describes how the **Flavortown GitHub Exporter** browser extension ("the Extension", "we", "our") handles your information. Please read it carefully.
+This Privacy Policy describes how the **Stardance GitHub Importer** browser extension ("the Extension", "we", "our") handles your information. Please read it carefully.
 
 ---
 
 ## 1. Overview
 
-Flavortown GitHub Exporter is a browser extension that helps users import their GitHub projects into [Flavortown](https://flavortown.hackclub.com), a Hack Club project showcase platform. The Extension is designed with privacy in mind: **all data is stored locally on your device and is never collected, transmitted, or sold to any third party by us.**
+Stardance GitHub Importer is a browser extension that helps users import GitHub repositories into [Stardance](https://stardance.hackclub.com), a Hack Club program. The Extension is designed with privacy in mind: **configuration and credentials are stored locally on your device and are never collected, transmitted, or sold by us.** Data is sent only to services you explicitly use, as described below.
 
 ---
 
@@ -20,12 +20,12 @@ The Extension accesses certain data solely to provide its functionality. The tab
 |---|---|---|
 | **GitHub username** | Display your identity inside the Extension's UI | Local browser storage |
 | **GitHub OAuth token or Personal Access Token** | Authenticate requests to the GitHub API to fetch your public repositories | Local browser storage |
-| **Public GitHub repository list** (names, languages, star counts, URLs, descriptions) | Populate the repository browser and auto-fill the Flavortown project form | Local browser storage (temporary session cache) |
-| **Repository README content** | Auto-fill the Flavortown project form with a link to the README | Fetched on demand, not persistently stored |
+| **Public GitHub repository list** (names, languages, star counts, URLs, descriptions) | Populate the repository browser and prepare Stardance project fields | Kept in memory for the current page session |
+| **Repository README metadata** | Verify and fill a public raw README URL when one exists | Fetched on demand, not persistently stored |
 | **Commit history & co-authorship metadata** | Optionally detect AI-generated contributions (Copilot commits, co-authored-by markers) | Not stored; processed in-memory only |
 | **AI provider API keys** (OpenAI, Anthropic, OpenRouter) | Authenticate requests to the AI provider selected by the user for description generation | Local browser storage |
 | **Ollama connection settings** (localhost URL) | Connect to a locally running Ollama instance for AI generation | Local browser storage |
-| **GitHub Copilot credentials** | Authenticate requests to the GitHub Copilot model endpoint | Local browser storage |
+| **GitHub token used with GitHub Models** | Authenticate optional catalog and inference requests to GitHub Models | The existing GitHub token remains in local browser storage |
 
 > **Important:** The Extension only accesses the data listed above. It does **not** access private repositories, private user profile data, passwords, browsing history, or any other personal information.
 
@@ -48,8 +48,9 @@ The Extension communicates **directly** between your browser and the following t
 
 | Service | Data Sent | When |
 |---|---|---|
-| **GitHub API** (`api.github.com`, `github.com`, `raw.githubusercontent.com`, `models.github.ai`) | OAuth requests, API queries for public repo data, commit data, README content | When you authenticate or browse repositories |
-| **Flavortown** (`flavortown.hackclub.com`) | Form data you have reviewed and chosen to submit | When you import a project |
+| **GitHub API** (`api.github.com`, `github.com`, `raw.githubusercontent.com`) | OAuth requests, API queries for public repo data, commit data, README content | When you authenticate or browse repositories |
+| **GitHub Models** (`models.github.ai`) | The generation prompt, selected model, and GitHub token | Only when you load GitHub Models, test the connection, or generate AI text with this provider |
+| **Stardance** (`stardance.hackclub.com`) | Project details you choose to create or save | When you import or update a project |
 | **OpenAI API** (`api.openai.com`) | Repository description text for AI generation | Only if you enable the OpenAI AI feature |
 | **Anthropic API** (`api.anthropic.com`) | Repository description text for AI generation | Only if you enable the Claude AI feature |
 | **OpenRouter API** (`openrouter.ai`) | Repository description text for AI generation | Only if you enable the OpenRouter AI feature |
@@ -58,7 +59,7 @@ The Extension communicates **directly** between your browser and the following t
 We do **not** control the privacy practices of these third-party services. We encourage you to review their respective privacy policies:
 
 - [GitHub Privacy Statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement)
-- [Flavortown / Hack Club Privacy Policy](https://hackclub.com/privacy/)
+- [Hack Club Privacy Policy](https://hackclub.com/privacy/)
 - [OpenAI Privacy Policy](https://openai.com/policies/privacy-policy)
 - [Anthropic Privacy Policy](https://www.anthropic.com/privacy)
 - [OpenRouter Privacy Policy](https://openrouter.ai/privacy)
@@ -71,7 +72,7 @@ We explicitly do **not** collect, store on external servers, or share:
 
 - Your personal identity, name, or email address
 - Private GitHub repository data
-- Browsing history or activity outside of `flavortown.hackclub.com/projects/new`
+- Browsing history or activity outside Stardance project creation and editing pages
 - Analytics, telemetry, or crash reports
 - Any data for advertising or profiling purposes
 
@@ -87,9 +88,9 @@ The Extension requests the following browser permissions:
 | `declarativeNetRequest` | Remove `Origin` request headers for local Ollama connections (CORS workaround); no content is read or modified |
 | Host permission: `https://api.github.com/*` | Query the GitHub REST API for public repositories |
 | Host permission: `https://github.com/*` | Perform the GitHub OAuth Device Flow |
-| Host permission: `https://flavortown.hackclub.com/*` | Inject the "Import from GitHub" button and auto-fill the project form |
+| Host permission: `https://stardance.hackclub.com/*` | Add import controls and prepare the current Stardance project form |
 | Host permission: `https://raw.githubusercontent.com/*` | Fetch raw README file content |
-| Host permission: `https://models.github.ai/*` | Query the GitHub Copilot model endpoint for AI generation |
+| Host permission: `https://models.github.ai/*` | Query the GitHub Models catalog and inference endpoints for optional AI generation |
 | Host permission: `http://localhost/*`, `http://127.0.0.1/*` | Connect to a locally running Ollama instance |
 | Host permission: `https://api.openai.com/*` | Send prompts to OpenAI for AI description generation |
 | Host permission: `https://api.anthropic.com/*` | Send prompts to Anthropic for AI description generation |

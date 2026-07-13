@@ -1,0 +1,10 @@
+{
+    "extensionName": {
+        "message": "Stardance GitHub Importer",
+        "description": "The extension name shown in the browser and extension stores."
+    },
+    "extensionDescription": {
+        "message": "Import GitHub repositories into Stardance projects and optionally draft descriptions with AI",
+        "description": "A short description of the extension."
+    }
+}

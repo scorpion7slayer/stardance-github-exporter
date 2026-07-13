@@ -1,20 +1,20 @@
-# 🚀 Flavortown GitHub Exporter
+# ✦ Stardance GitHub Importer
 
-## Import your GitHub projects to Flavortown with one click
+## Turn a GitHub repository into a Stardance project
 
-[![Chrome — Available](https://img.shields.io/badge/Chrome-Available-brightgreen?style=for-the-badge&logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/ohkkaaibkhikfeemhpfpdhbpopjngaia?utm_source=item-share-cb) [![Firefox — Available](https://img.shields.io/badge/Firefox-Available-brightgreen?style=for-the-badge&logo=firefox&logoColor=white)](https://addons.mozilla.org/fr/firefox/addon/flavortown-github-exporter/) [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Version](https://img.shields.io/badge/Version-2.5.0-orange?style=for-the-badge)](CHANGELOG)
+[![Chrome — Available](https://img.shields.io/badge/Chrome-Available-brightgreen?style=for-the-badge&logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/ohkkaaibkhikfeemhpfpdhbpopjngaia?utm_source=item-share-cb) [![Firefox — Available](https://img.shields.io/badge/Firefox-Available-brightgreen?style=for-the-badge&logo=firefox&logoColor=white)](https://addons.mozilla.org/en-US/firefox/addon/stardance-github-importer/) [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Version](https://img.shields.io/badge/Version-3.1.1-orange?style=for-the-badge)](CHANGELOG)
 
 ---
 
 ## ✨ Features
 
-**Flavortown GitHub Exporter** is a browser extension that streamlines the process of sharing your GitHub projects on [Flavortown](https://flavortown.hackclub.com/). Instead of manually copying and pasting information from your repositories, this extension does all the heavy lifting for you.
+**Stardance GitHub Importer** is a browser extension for creating and updating projects on [Stardance](https://stardance.hackclub.com/). It follows Stardance's current multi-step flow instead of relying on the retired Flavortown form.
 
 ### What it does
 
-- 🔗 **One-Click Import** - Adds an "Import from GitHub" button directly to the Flavortown new project page
+- 🔗 **Stardance-Native Import** - Adds GitHub import controls to project creation, first-project onboarding, and project editing
 - 📦 **Browse Your Repos** - Displays all your public GitHub repositories in an elegant modal interface
-- 🎯 **Auto-Fill Forms** - Automatically fills in project details including:
+- 🎯 **Accurate Project Details** - Fills the Stardance fields that exist today:
   - Project name
   - Repository URL
   - Demo/homepage link
@@ -23,15 +23,16 @@
 - ⭐ **Star Count Display** - See your repo's stars at a glance
 - 🔒 **Secure** - Your GitHub token is stored locally in your browser and never sent to third parties
 - 🎨 **Beautiful UI** - Clean, GitHub-inspired interface with dark mode support
-- ⚡ **Fast & Lightweight** - Minimal performance impact, only active on Flavortown pages
+- 🪐 **Turbo-Aware** - Reappears when Stardance updates the project editor without a full page reload
+- ⚡ **Fast & Lightweight** - Only active on Stardance project pages
 
 ### 🤖 AI Features (v2.0+)
 
 - ✍️ **AI Description Generation** - Auto-generate project descriptions using AI, directly from the import modal
-- 📝 **AI Declaration Generation** - Generate an honest AI usage declaration for your Flavortown submission with one click
+- 📝 **AI Declaration Drafting** - Draft an honest AI usage declaration for review before saving
 - 🔍 **AI Contribution Detector** - Automatically detects AI-generated code in a repository (Copilot commits, co-authored-by markers, etc.) and prompts you to fill in the AI Declaration field
 - 🧠 **Multiple AI Providers** - Choose the AI that works best for you:
-  - **GitHub Copilot** — uses your existing Copilot subscription, no extra API key needed
+  - **GitHub Models** — uses your GitHub connection, with an Auto mode recommended for Copilot Student and Free accounts
   - **Ollama** — run AI fully locally, no API key required
   - **ChatGPT (OpenAI)** — requires an OpenAI API key
   - **Claude (Anthropic)** — requires an Anthropic API key
@@ -39,6 +40,8 @@
 - ⚡ **Dynamic Model Loading** — model lists are fetched live for each provider
 - 🆓 **Free-Only Filter** — toggle to show only free models (OpenRouter)
 - 🔌 **Connection Test** — verify your AI settings before generating
+
+> GitHub Models and GitHub Copilot are separate products with separate usage and billing limits. GitHub does not expose an official endpoint that lets this extension identify an individual's Copilot plan. The Auto mode therefore selects from the models actually returned by GitHub instead of guessing whether the account is Student, Pro, or another plan.
 
 ---
 
@@ -52,7 +55,7 @@
 
 ### Firefox
 
-1. Visit the [Firefox Add-ons Store](https://addons.mozilla.org/fr/firefox/addon/flavortown-github-exporter/)
+1. Visit the [Firefox Add-ons Store](https://addons.mozilla.org/en-US/firefox/addon/stardance-github-importer/)
 2. Click **"Add to Firefox"**
 3. Confirm the installation
 
@@ -60,13 +63,13 @@
 
 ## 🎯 How to Use
 
-### 1. **Navigate to Flavortown**
+### 1. **Navigate to Stardance**
 
-Go to [https://flavortown.hackclub.com/projects/new](https://flavortown.hackclub.com/projects/new)
+Go to [https://stardance.hackclub.com/projects/new](https://stardance.hackclub.com/projects/new), or open one of your existing Stardance projects.
 
 ### 2. **Click the Import Button**
 
-You'll see a new **"Import"** button next to the "Create a new Project" heading.
+You'll see an **"Import GitHub"** action in the project creation or project details area.
 
 ### 3. **Sign in with GitHub**
 
@@ -88,9 +91,9 @@ The extension will load all your public repositories with:
 ### 5. **Select and Import**
 
 - Click on any repository to select it
-- Press **"Import Project"**
-- The Flavortown form will be automatically filled with your project details
-- Add a description and submit!
+- On the new-project screen, choose **"Create software project"** to create it with the repository details
+- In an existing project, choose **"Fill project details"**, review the fields, link the correct Hackatime project, and click **Save**
+- During first-project onboarding, the repository name and description are filled first; repository links are carried forward to the project editor
 
 ### 6. **Use AI Features (optional)**
 
@@ -104,7 +107,7 @@ The extension will load all your public repositories with:
 
 - **Local Storage Only** - Your GitHub token is stored securely in your browser's local storage
 - **No Data Collection** - We don't collect, store, or transmit your personal information
-- **Minimal Permissions** - The extension only requests permissions for `flavortown.hackclub.com` and `api.github.com`
+- **Minimal Permissions** - The extension only requests permissions needed for `stardance.hackclub.com`, GitHub, and the AI provider you configure
 - **Open Source** - Full source code is available for review in this repository
 
 ---
@@ -141,6 +144,22 @@ Want to contribute or run the extension locally?
 
 ## 📋 Changelog
 
+### v3.1.1
+- 🌐 Declared English as the extension package's default locale
+
+### v3.1.0
+- 🎓 Added Auto mode for Copilot Student and Free compatibility
+- 🧠 Uses the real GitHub Models catalog and fully qualified model IDs
+- ✅ Detects actual API capabilities instead of guessing a Copilot subscription
+- 🧾 Clarifies that GitHub Models limits and billing are separate from Copilot
+
+### v3.0.0
+- ✦ Migrated the extension from Flavortown to Stardance
+- 🧭 Supports new-project creation, first-project onboarding, and existing-project editing
+- 🔄 Reinjects controls after Stardance Turbo frame updates
+- 🔗 Stops using the GitHub repository itself as a fake demo URL
+- 🎨 Matches Stardance's space palette and interaction vocabulary
+
 ### v2.5.0
 - 🔍 AI contribution detector — warns when Copilot/AI usage is found in a repo
 - ✍️ "Generate with AI" button for AI Declaration field
@@ -149,7 +168,7 @@ Want to contribute or run the extension locally?
 - 🔒 Security vulnerability fixes
 
 ### v2.0.0
-- 🤖 AI description generation (Copilot, Ollama, ChatGPT, Claude, OpenRouter)
+- 🤖 AI description generation (GitHub Models, Ollama, ChatGPT, Claude, OpenRouter)
 - ⚡ Dynamic model loading for all AI providers
 - 📝 Auto-generate descriptions on import
 - 🔌 Connection test for AI providers
@@ -157,7 +176,7 @@ Want to contribute or run the extension locally?
 - 🐛 Report an issue directly from the extension
 
 ### v1.0.0
-- 🚀 Import GitHub repositories to Flavortown
+- 🚀 Original GitHub repository import for Flavortown
 - 🎯 Auto-fill project fields (name, URL, README)
 - 🏷️ Language detection with color badges
 - ⭐ Star count display
@@ -190,8 +209,8 @@ Built with ❤️ for the [Hack Club](https://hackclub.com/) community
 **Links:**
 
 - [Chrome Web Store](https://chromewebstore.google.com/detail/ohkkaaibkhikfeemhpfpdhbpopjngaia?utm_source=item-share-cb)
-- [Firefox Add-ons](https://addons.mozilla.org/fr/firefox/addon/flavortown-github-exporter/)
-- [Flavortown](https://flavortown.hackclub.com/)
+- [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/stardance-github-importer/)
+- [Stardance](https://stardance.hackclub.com/)
 - [Report an Issue](https://github.com/scorpion7slayer/flavortown-github-exporter/issues)
 
 ---

@@ -1,6 +1,6 @@
 /**
- * Flavortown GitHub Exporter - Content Script
- * Injects an "Import from GitHub" button and modal into the Flavortown new project page
+ * Stardance GitHub Importer - Content Script
+ * Injects GitHub import tools into Stardance project creation and editing flows
  * Bridges storage and AI API calls between isolated world and main world
  */
 
@@ -12,6 +12,27 @@ script.onload = function () {
     this.remove();
 };
 (document.head || document.documentElement).appendChild(script);
+
+function sanitizeAISettings(settings) {
+    if (!settings) return null;
+    return {
+        ...settings,
+        apiKey: "",
+        hasApiKey: Boolean(settings.apiKey),
+    };
+}
+
+function mergeStoredAISettings(storedSettings, requestedSettings) {
+    const stored = storedSettings || {};
+    const requested = requestedSettings || {};
+    const sameProvider = stored.provider === requested.provider;
+    return {
+        ...stored,
+        ...requested,
+        apiKey:
+            requested.apiKey || (sameProvider ? stored.apiKey || "" : ""),
+    };
+}
 
 // Handle storage and AI communication between isolated world and main world
 window.addEventListener("message", async (event) => {
@@ -64,7 +85,7 @@ window.addEventListener("message", async (event) => {
                 {
                     type: "AI_SETTINGS_RESULT",
                     requestId: event.data.requestId,
-                    settings: result.aiSettings || null,
+                    settings: sanitizeAISettings(result.aiSettings),
                 },
                 window.location.origin,
             );
@@ -82,7 +103,13 @@ window.addEventListener("message", async (event) => {
 
     if (event.data.type === "SAVE_AI_SETTINGS") {
         try {
-            await storage.local.set({ aiSettings: event.data.settings });
+            const result = await storage.local.get(["aiSettings"]);
+            const aiSettings = mergeStoredAISettings(
+                result.aiSettings,
+                event.data.settings,
+            );
+            delete aiSettings.hasApiKey;
+            await storage.local.set({ aiSettings });
             window.postMessage(
                 {
                     type: "AI_SETTINGS_SAVED",
@@ -107,11 +134,17 @@ window.addEventListener("message", async (event) => {
 
     if (event.data.type === "AI_GENERATE_DESCRIPTION") {
         try {
-            const stored = await storage.local.get(["githubToken"]);
+            const stored = await storage.local.get([
+                "githubToken",
+                "aiSettings",
+            ]);
             const response = await runtime.sendMessage({
                 type: "AI_GENERATE_DESCRIPTION",
                 repo: event.data.repo,
-                settings: event.data.settings,
+                settings: mergeStoredAISettings(
+                    stored.aiSettings,
+                    event.data.settings,
+                ),
                 githubToken: stored.githubToken || "",
             });
             window.postMessage(
@@ -140,12 +173,18 @@ window.addEventListener("message", async (event) => {
 
     if (event.data.type === "AI_GENERATE_DECLARATION") {
         try {
-            const stored = await storage.local.get(["githubToken"]);
+            const stored = await storage.local.get([
+                "githubToken",
+                "aiSettings",
+            ]);
             const response = await runtime.sendMessage({
                 type: "AI_GENERATE_DECLARATION",
                 projectTitle: event.data.projectTitle,
                 projectDescription: event.data.projectDescription,
-                settings: event.data.settings,
+                settings: mergeStoredAISettings(
+                    stored.aiSettings,
+                    event.data.settings,
+                ),
                 githubToken: stored.githubToken || "",
             });
             window.postMessage(
@@ -174,10 +213,16 @@ window.addEventListener("message", async (event) => {
 
     if (event.data.type === "AI_FETCH_MODELS") {
         try {
-            const stored = await storage.local.get(["githubToken"]);
+            const stored = await storage.local.get([
+                "githubToken",
+                "aiSettings",
+            ]);
             const response = await runtime.sendMessage({
                 type: "AI_FETCH_MODELS",
-                settings: event.data.settings,
+                settings: mergeStoredAISettings(
+                    stored.aiSettings,
+                    event.data.settings,
+                ),
                 githubToken: stored.githubToken || "",
             });
             window.postMessage(
@@ -206,10 +251,16 @@ window.addEventListener("message", async (event) => {
 
     if (event.data.type === "AI_TEST_CONNECTION") {
         try {
-            const stored = await storage.local.get(["githubToken"]);
+            const stored = await storage.local.get([
+                "githubToken",
+                "aiSettings",
+            ]);
             const response = await runtime.sendMessage({
                 type: "AI_TEST_CONNECTION",
-                settings: event.data.settings,
+                settings: mergeStoredAISettings(
+                    stored.aiSettings,
+                    event.data.settings,
+                ),
                 githubToken: stored.githubToken || "",
             });
             window.postMessage(
@@ -285,6 +336,7 @@ window.addEventListener("message", async (event) => {
                     userCode: response.userCode,
                     verificationUri: response.verificationUri,
                     expiresIn: response.expiresIn,
+                    interval: response.interval,
                     error: response.error,
                 },
                 window.location.origin,
