@@ -57,7 +57,7 @@
     "manifest_version": 3,
     "name": "__MSG_extensionName__",
     "permissions": ["storage", "declarativeNetRequest"],
-    "version": "3.2.1",
+    "version": "3.2.0",
     "web_accessible_resources": [
         {
             "matches": ["https://stardance.hackclub.com/*"],
