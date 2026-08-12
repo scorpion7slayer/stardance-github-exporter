@@ -52,83 +52,90 @@ function escapeHtml(str) {
 // ─── AI Provider Definitions ────────────────────────────────────────────────
 
 const AI_PROVIDERS = {
-    copilot: {
-        name: "GitHub Models",
-        description:
-            "Uses your GitHub connection. Auto adapts to the models and limits available to your account.",
+    hackclub: {
+        name: "Hack Club AI",
+        shortName: "Hack Club",
+        description: "The community AI gateway built for Hack Club projects.",
+        credential: "API key",
+        requiresApiKey: true,
+        dynamicModels: true,
+        hasFreeOnlyToggle: true,
+        fallbackModels: [],
+        apiKeyPlaceholder: "Hack Club AI API key",
+        docsUrl: "https://docs.ai.hackclub.com/",
+    },
+    openai: {
+        name: "OpenAI",
+        shortName: "OpenAI",
+        description: "Connect ChatGPT for Codex access, or use an API key.",
+        credential: "ChatGPT or API",
         requiresApiKey: false,
         dynamicModels: true,
-        fallbackModels: [
-            {
-                id: "auto",
-                name: "Auto (Student / Free compatible)",
-                automatic: true,
-                recommended: true,
-            },
-            { id: "openai/gpt-4.1", name: "OpenAI GPT-4.1" },
-        ],
+        fallbackModels: [],
+        apiKeyPlaceholder: "sk-...",
+        docsUrl: "https://developers.openai.com/codex/auth",
+    },
+    opencode: {
+        name: "OpenCode",
+        shortName: "OpenCode",
+        description: "Use Zen pay-as-you-go or your Go subscription.",
+        credential: "Zen or Go",
+        requiresApiKey: true,
+        dynamicModels: true,
+        hasFreeOnlyToggle: true,
+        fallbackModels: [],
+        apiKeyPlaceholder: "OpenCode API key",
+        docsUrl: "https://opencode.ai/docs/zen",
     },
     anthropic: {
         name: "Claude (Anthropic)",
-        description: "Requires Anthropic API key",
+        shortName: "Claude",
+        description: "Anthropic models through your API account.",
+        credential: "API key",
         requiresApiKey: true,
-        dynamicModels: false,
-        fallbackModels: [
-            {
-                id: "claude-haiku-4-5-20250219",
-                name: "Claude Haiku 4.5",
-                free: false,
-            },
-        ],
+        dynamicModels: true,
+        fallbackModels: [],
+        apiKeyPlaceholder: "sk-ant-...",
+        docsUrl: "https://docs.anthropic.com/en/api/models-list",
     },
     openrouter: {
         name: "OpenRouter",
-        description: "Requires API key - free models only",
+        shortName: "OpenRouter",
+        description: "A broad model catalog with optional free-model filtering.",
+        credential: "API key",
         requiresApiKey: true,
         dynamicModels: true,
-        fallbackModels: [
-            {
-                id: "meta-llama/llama-3.1-8b-instruct",
-                name: "Llama 3.1 8B",
-                free: true,
-            },
-            {
-                id: "qwen/qwen2.5-14b-instruct",
-                name: "Qwen 2.5 14B",
-                free: true,
-            },
-            {
-                id: "microsoft/phi-3-mini-128k-instruct",
-                name: "Phi-3 Mini",
-                free: true,
-            },
-            { id: "google/gemma-2-9b-it", name: "Gemma 2 9B", free: true },
-        ],
-    },
-    chatgpt: {
-        name: "ChatGPT (OpenAI)",
-        description: "Requires OpenAI API key",
-        requiresApiKey: true,
-        dynamicModels: true,
-        fallbackModels: [
-            { id: "gpt-5.2", name: "GPT-5.2", free: false },
-            { id: "gpt-5.2-mini", name: "GPT-5.2 Mini", free: false },
-            { id: "gpt-5.2-large", name: "GPT-5.2 Large", free: false },
-        ],
+        hasFreeOnlyToggle: true,
+        fallbackModels: [],
+        apiKeyPlaceholder: "sk-or-...",
+        docsUrl: "https://openrouter.ai/docs/quickstart",
     },
     ollama: {
         name: "Ollama (Local)",
-        description: "Run AI locally - no API key needed",
+        shortName: "Ollama",
+        description: "Models running on your own computer.",
+        credential: "Local",
         requiresApiKey: false,
         hasUrlField: true,
         dynamicModels: true,
         fallbackModels: [],
+        docsUrl: "https://ollama.com/",
     },
 };
 
 // ─── Changelog Data ─────────────────────────────────────────────────────────
 
 const CHANGELOG = [
+    {
+        version: "3.2.0",
+        changes: [
+            "Reliable live model discovery for every supported provider",
+            "OpenAI sign-in with ChatGPT for Codex, with API key fallback",
+            "Hack Club AI and a unified OpenCode provider with Zen and Go plans",
+            "Ollama URL normalization and installed-model validation",
+            "GitHub Models retired and AI setup redesigned for Stardance",
+        ],
+    },
     {
         version: "3.1.1",
         changes: [
@@ -138,10 +145,10 @@ const CHANGELOG = [
     {
         version: "3.1.0",
         changes: [
-            "GitHub Models Auto mode for Student and Free compatibility",
+            "Previously added GitHub Models Auto mode",
             "Correct fully qualified GitHub model IDs and catalog parsing",
-            "Capability-based access checks instead of guessing a Copilot plan",
-            "Clearer GitHub Models limits, errors, and provider labels",
+            "Capability-based access checks for the former GitHub provider",
+            "Clearer provider limits and errors",
         ],
     },
     {
@@ -168,7 +175,7 @@ const CHANGELOG = [
     {
         version: "2.0.0",
         changes: [
-            "AI description generation (Copilot, Ollama, ChatGPT, Claude, OpenRouter)",
+            "AI description generation with multiple providers",
             "Dynamic model loading for all AI providers",
             "Free only filter for OpenRouter",
             "Auto-generate descriptions on import",
@@ -201,6 +208,10 @@ const AIDescriptionService = {
                 AI_GENERATE_DECLARATION: "AI_DECLARATION_RESULT",
                 AI_TEST_CONNECTION: "AI_TEST_RESULT",
                 AI_FETCH_MODELS: "AI_MODELS_RESULT",
+                OPENAI_AUTH_STATUS: "OPENAI_AUTH_STATUS_RESULT",
+                OPENAI_AUTH_START: "OPENAI_AUTH_START_RESULT",
+                OPENAI_AUTH_POLL: "OPENAI_AUTH_POLL_RESULT",
+                OPENAI_AUTH_LOGOUT: "OPENAI_AUTH_LOGOUT_RESULT",
             }[type];
 
             const handler = (event) => {
@@ -257,836 +268,26 @@ const AIDescriptionService = {
     async fetchModels(settings) {
         return this._request("AI_FETCH_MODELS", { settings }, 15000);
     },
+
+    async getOpenAIAuthStatus() {
+        return this._request("OPENAI_AUTH_STATUS", {});
+    },
+
+    async startOpenAIAuth() {
+        return this._request("OPENAI_AUTH_START", {});
+    },
+
+    async pollOpenAIAuth() {
+        return this._request("OPENAI_AUTH_POLL", {}, 20000);
+    },
+
+    async logoutOpenAI() {
+        return this._request("OPENAI_AUTH_LOGOUT", {});
+    },
 };
 
 // ─── AI Settings Modal Web Component ────────────────────────────────────────
 
-class AISettingsModal extends HTMLElement {
-    constructor() {
-        super();
-        this.attachShadow({ mode: "open" });
-        this.settings = {
-            provider: "copilot",
-            apiKey: "",
-            hasApiKey: false,
-            model: "",
-            ollamaUrl: "http://localhost:11434",
-            autoGenerate: true,
-            promptPreset: "normal",
-            customPrompt: "",
-            freeOnly: false,
-        };
-        this.testStatus = null;
-        this.dynamicModels = [];
-        this.modelsLoading = false;
-        this.modelsError = null;
-        this._listenerAC = null;
-        this._loadGeneration = 0;
-        this._modelDropdownOpen = false;
-    }
-
-    async connectedCallback() {
-        const saved = await AIDescriptionService.getSettings();
-        if (saved) {
-            this.settings = { ...this.settings, ...saved };
-        }
-        if (!AI_PROVIDERS[this.settings.provider]) {
-            this.settings.provider = "copilot";
-        }
-        if (
-            this.settings.provider === "copilot" &&
-            (!this.settings.model || !this.settings.model.includes("/"))
-        ) {
-            this.settings.model = "auto";
-        }
-        const providerDef = AI_PROVIDERS[this.settings.provider];
-        if (providerDef.dynamicModels) {
-            this.modelsLoading = true;
-        } else {
-            this.dynamicModels = providerDef.fallbackModels;
-        }
-        this.render();
-        this.addEventListeners();
-        if (providerDef.dynamicModels) {
-            this.loadModels(true);
-        }
-    }
-
-    async loadModels(skipLoadingRender = false) {
-        const generation = ++this._loadGeneration;
-        const providerDef = AI_PROVIDERS[this.settings.provider];
-        if (!providerDef.dynamicModels) {
-            this.dynamicModels = providerDef.fallbackModels;
-            this._updateModelSection();
-            return;
-        }
-        this.modelsLoading = true;
-        this.modelsError = null;
-        if (!skipLoadingRender) {
-            this._updateModelSection();
-        }
-
-        const result = await AIDescriptionService.fetchModels(this.settings);
-        if (generation !== this._loadGeneration) return;
-        this.modelsLoading = false;
-        if (result.error) {
-            this.modelsError = result.error;
-            this.dynamicModels = providerDef.fallbackModels;
-        } else {
-            this.dynamicModels = result.models || providerDef.fallbackModels;
-        }
-        if (this.dynamicModels.length > 0) {
-            const selectedStillExists = this.dynamicModels.some(
-                (model) => model.id === this.settings.model,
-            );
-            if (this.settings.provider === "copilot") {
-                this.settings.model = selectedStillExists
-                    ? this.settings.model
-                    : "auto";
-            } else if (!this.settings.model || !selectedStillExists) {
-                if (this.settings.provider === "openrouter") {
-                const freeRouter = this.dynamicModels.find(
-                    (m) => m.id === "openrouter/free",
-                );
-                this.settings.model = freeRouter
-                    ? freeRouter.id
-                    : this.dynamicModels[0].id;
-                } else {
-                    this.settings.model = this.dynamicModels[0].id;
-                }
-            }
-        }
-        this._modelDropdownOpen = false;
-        this._updateModelSection();
-    }
-
-    _renderModelSectionContent() {
-        const providerDef = AI_PROVIDERS[this.settings.provider];
-        let html = "";
-
-        html += `<label id="ai-model-label" for="ai-model-select" style="margin-bottom:8px;display:block;">Model</label>`;
-        html += `<div style="display:flex;gap:8px;align-items:stretch;">`;
-
-        if (this.modelsLoading) {
-            html += `<div style="flex:1;padding:12px;background:var(--color-bg-subtle);border:1px solid var(--color-border-default);border-radius:6px;color:var(--color-fg-muted);font-size:13px;display:flex;align-items:center;">
-                <span style="display:inline-block;width:14px;height:14px;border:2px solid var(--color-fg-muted);border-top-color:transparent;border-radius:50%;animation:spin 0.8s linear infinite;margin-right:8px;flex-shrink:0;"></span>
-                Loading models...
-            </div>`;
-        } else {
-            let models =
-                this.dynamicModels.length > 0
-                    ? this.dynamicModels
-                    : providerDef.fallbackModels;
-            if (this.settings.freeOnly) models = models.filter((m) => m.free);
-            const isOpenRouter = this.settings.provider === "openrouter";
-
-            if (models.length > 0) {
-                const selectedModel =
-                    models.find((m) => m.id === this.settings.model) ||
-                    models[0];
-                html += `<div class="model-dropdown">
-                    <button type="button" id="ai-model-select" class="model-dropdown-trigger${this._modelDropdownOpen ? " open" : ""}" aria-haspopup="listbox" aria-controls="ai-model-list" aria-labelledby="ai-model-label" aria-expanded="${this._modelDropdownOpen}">
-                        <span>${escapeHtml(selectedModel.name)}</span>
-                        <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><path d="M4.427 7.427l3.396 3.396a.25.25 0 0 0 .354 0l3.396-3.396A.25.25 0 0 0 11.396 7H4.604a.25.25 0 0 0-.177.427Z"/></svg>
-                    </button>
-                    <div id="ai-model-list" role="listbox" aria-labelledby="ai-model-label" class="model-dropdown-list${this._modelDropdownOpen ? " open" : ""}">
-                        ${models.map((m) => `<div role="option" aria-selected="${this.settings.model === m.id}" class="model-dropdown-item${this.settings.model === m.id ? " selected" : ""}" data-value="${escapeHtml(m.id)}">${escapeHtml(m.name)}${m.recommended ? " (Recommended)" : m.free && !isOpenRouter ? " (Free)" : ""}</div>`).join("")}
-                    </div>
-                </div>`;
-            } else {
-                html += `<div style="flex:1;padding:12px;background:rgba(248,81,73,0.1);border:1px solid rgba(248,81,73,0.4);border-radius:6px;color:var(--color-danger-fg);font-size:13px;">No models available${this.settings.freeOnly ? " (try disabling Free only)" : ""}</div>`;
-            }
-        }
-
-        html += `<div style="display:flex;gap:6px;">`;
-        if (providerDef.hasFreeOnlyToggle) {
-            html += `<button class="btn-free-only" style="padding:8px 12px;font-size:12px;border-radius:6px;cursor:pointer;border:1px solid;font-family:inherit;white-space:nowrap;${this.settings.freeOnly ? "background:rgba(46,160,67,0.2);border-color:#2ea043;color:#2ea043;font-weight:500;" : "background:var(--color-bg-subtle);border-color:var(--color-border-default);color:var(--color-fg-muted);"}">Free only</button>`;
-        }
-        if (providerDef.dynamicModels) {
-            html += `<button class="btn-refresh" title="Refresh models" style="padding:8px 12px;font-size:12px;border-radius:6px;cursor:pointer;white-space:nowrap;background:var(--color-bg-subtle);border:1px solid var(--color-border-default);color:var(--color-fg-muted);font-family:inherit;">&#8635; Refresh</button>`;
-        }
-        html += `</div></div>`;
-
-        if (this.modelsError) {
-            html += `<span class="helper-text" style="color:var(--color-danger-fg);margin-top:6px;display:block;">${escapeHtml(this.modelsError)}</span>`;
-        }
-
-        return html;
-    }
-
-    _updateModelSection() {
-        const container = this.shadowRoot.querySelector(
-            "#model-section-container",
-        );
-        if (!container) {
-            this.render();
-            this.addEventListeners();
-            return;
-        }
-        // eslint-disable-next-line no-unsanitized/property
-        container.innerHTML = this._renderModelSectionContent();
-    }
-
-    getStyles() {
-        return `
-            :host {
-                --color-bg-default: #08061e;
-                --color-bg-overlay: #12102d;
-                --color-bg-subtle: #343651;
-                --color-border-default: #606684;
-                --color-border-muted: rgba(255, 255, 255, 0.12);
-                --color-fg-default: #ffffff;
-                --color-fg-muted: #d5d3dd;
-                --color-accent-fg: #f4ebb9;
-                --color-success-fg: #f4ebb9;
-                --color-success-emphasis: #fefce7;
-                --color-danger-fg: #ff8d9d;
-                --color-btn-bg: #343651;
-                --color-btn-hover-bg: #454863;
-
-                font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
-                -webkit-font-smoothing: antialiased;
-                color: var(--color-fg-default);
-                line-height: 1.5;
-                font-size: 13px;
-            }
-
-            * { box-sizing: border-box; }
-
-            .overlay {
-                position: fixed;
-                top: 0; left: 0;
-                width: 100%; height: 100%;
-                background: rgba(8, 6, 30, 0.8);
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                z-index: 1000;
-            }
-
-            .modal {
-                width: min(520px, calc(100vw - 32px));
-                max-height: min(640px, calc(100vh - 32px));
-                background: var(--color-bg-default);
-                border: 2px solid var(--color-border-default);
-                border-radius: 12px;
-                box-shadow: 0 8px 8px rgba(8, 6, 30, 0.45);
-                display: flex;
-                flex-direction: column;
-                overflow: hidden;
-                animation: modalFadeIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
-            }
-
-            @keyframes modalFadeIn {
-                from { opacity: 0; transform: scale(0.95) translateY(10px); }
-                to { opacity: 1; transform: scale(1) translateY(0); }
-            }
-
-            .header {
-                padding: 16px;
-                background: var(--color-bg-overlay);
-                border-bottom: 1px solid var(--color-border-default);
-                display: flex;
-                align-items: center;
-                justify-content: space-between;
-            }
-
-            .header-title {
-                display: flex;
-                align-items: center;
-                gap: 10px;
-                font-weight: 600;
-                font-size: 14px;
-            }
-
-            .close-btn {
-                background: none;
-                border: none;
-                color: var(--color-fg-muted);
-                cursor: pointer;
-                padding: 4px;
-                border-radius: 6px;
-                display: flex;
-                transition: all 0.15s;
-            }
-
-            .close-btn:hover {
-                background: var(--color-btn-hover-bg);
-                color: var(--color-fg-default);
-            }
-
-            .content {
-                padding: 20px;
-                flex: 1;
-                overflow-y: auto;
-                display: flex;
-                flex-direction: column;
-                gap: 16px;
-            }
-
-            .content::-webkit-scrollbar { width: 8px; }
-            .content::-webkit-scrollbar-track { background: transparent; }
-            .content::-webkit-scrollbar-thumb {
-                background: var(--color-border-default);
-                border-radius: 10px;
-            }
-
-            .form-group { display: flex; flex-direction: column; gap: 6px; }
-            .form-group label { font-weight: 500; font-size: 13px; }
-
-            select, input[type="text"], input[type="password"] {
-                width: 100%;
-                background: var(--color-bg-default);
-                border: 1px solid var(--color-border-default);
-                border-radius: 6px;
-                color: var(--color-fg-default);
-                padding: 8px 12px;
-                font-size: 13px;
-                font-family: inherit;
-                transition: border-color 0.2s, box-shadow 0.2s;
-            }
-
-            select:focus, input:focus {
-                outline: none;
-                border-color: var(--color-accent-fg);
-                box-shadow: 0 0 0 3px rgba(88, 166, 255, 0.3);
-            }
-
-            select { cursor: pointer; }
-            select option { background: var(--color-bg-overlay); color: var(--color-fg-default); }
-
-            input::placeholder { color: #d5d3dd; opacity: 1; }
-
-            .helper-text { font-size: 11px; color: var(--color-fg-muted); }
-
-            .provider-badge {
-                display: inline-block;
-                padding: 2px 8px;
-                border-radius: 12px;
-                font-size: 11px;
-                font-weight: 500;
-                background: rgba(88, 166, 255, 0.15);
-                color: var(--color-accent-fg);
-            }
-
-            .provider-badge.free {
-                background: rgba(46, 160, 67, 0.15);
-                color: var(--color-success-emphasis);
-            }
-
-            .checkbox-group {
-                display: flex;
-                align-items: center;
-                gap: 8px;
-                padding: 10px 12px;
-                background: var(--color-bg-subtle);
-                border: 1px solid var(--color-border-default);
-                border-radius: 6px;
-                cursor: pointer;
-            }
-
-            .checkbox-group input[type="checkbox"] {
-                width: 16px; height: 16px;
-                accent-color: var(--color-accent-fg);
-                cursor: pointer;
-            }
-
-            .checkbox-group label { cursor: pointer; flex: 1; }
-
-            .footer {
-                padding: 16px;
-                background: var(--color-bg-overlay);
-                border-top: 1px solid var(--color-border-default);
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-                gap: 8px;
-            }
-
-            .btn {
-                padding: 8px 16px;
-                font-size: 13px;
-                font-weight: 500;
-                border-radius: 6px;
-                cursor: pointer;
-                display: inline-flex;
-                align-items: center;
-                justify-content: center;
-                gap: 6px;
-                transition: all 0.15s;
-                border: 1px solid;
-                font-family: inherit;
-            }
-
-            .btn-primary {
-                background-color: var(--color-success-fg);
-                border-color: var(--color-success-fg);
-                color: #08061e;
-            }
-            .btn-primary:hover:not(:disabled) { background-color: var(--color-success-emphasis); }
-            .btn-primary:disabled {
-                background: #454863;
-                border-color: #606684;
-                color: #f4ebb9;
-                opacity: 1;
-                cursor: not-allowed;
-            }
-
-            .btn-secondary {
-                background-color: var(--color-btn-bg);
-                border-color: var(--color-border-default);
-                color: var(--color-fg-default);
-            }
-            .btn-secondary:hover { background-color: var(--color-btn-hover-bg); border-color: #d5d3dd; }
-
-            button:focus-visible,
-            select:focus-visible,
-            input:focus-visible {
-                outline: 3px solid #ffe564;
-                outline-offset: 2px;
-            }
-
-            .btn-test {
-                background-color: transparent;
-                border-color: var(--color-border-default);
-                color: var(--color-accent-fg);
-                font-size: 12px;
-                padding: 6px 12px;
-            }
-            .btn-test:hover { background-color: var(--color-btn-hover-bg); }
-
-            .test-result {
-                padding: 8px 12px;
-                border-radius: 6px;
-                font-size: 12px;
-                animation: modalFadeIn 0.2s ease;
-            }
-            .test-result.success {
-                background: rgba(46, 160, 67, 0.15);
-                border: 1px solid rgba(46, 160, 67, 0.4);
-                color: var(--color-success-emphasis);
-            }
-            .test-result.error {
-                background: rgba(248, 81, 73, 0.15);
-                border: 1px solid rgba(248, 81, 73, 0.4);
-                color: var(--color-danger-fg);
-            }
-
-            .divider {
-                border: none;
-                border-top: 1px solid var(--color-border-muted);
-                margin: 4px 0;
-            }
-
-            @keyframes spin {
-                from { transform: rotate(0deg); }
-                to { transform: rotate(360deg); }
-            }
-
-            .model-dropdown { position: relative; flex: 1; min-width: 0; }
-
-            .model-dropdown-trigger {
-                width: 100%;
-                display: flex;
-                align-items: center;
-                justify-content: space-between;
-                gap: 8px;
-                padding: 10px 12px;
-                font-size: 13px;
-                border-radius: 6px;
-                border: 1px solid var(--color-border-default);
-                background: var(--color-bg-subtle);
-                color: var(--color-fg-default);
-                cursor: pointer;
-                font-family: inherit;
-                text-align: left;
-                transition: border-color 0.2s, box-shadow 0.2s;
-            }
-            .model-dropdown-trigger:hover { border-color: var(--color-accent-fg); }
-            .model-dropdown-trigger.open {
-                border-color: var(--color-accent-fg);
-                box-shadow: 0 0 0 3px rgba(88, 166, 255, 0.2);
-            }
-            .model-dropdown-trigger span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-            .model-dropdown-trigger svg { flex-shrink: 0; transition: transform 0.15s; }
-            .model-dropdown-trigger.open svg { transform: rotate(180deg); }
-
-            .model-dropdown-list {
-                display: none;
-                position: fixed;
-                background: var(--color-bg-overlay);
-                border: 1px solid var(--color-accent-fg);
-                border-radius: 6px;
-                max-height: 200px;
-                overflow-y: auto;
-                z-index: 2147483647;
-                box-shadow: 0 8px 24px rgba(1, 4, 9, 0.8);
-            }
-            .model-dropdown-list.open { display: block; }
-
-            .model-dropdown-list::-webkit-scrollbar { width: 6px; }
-            .model-dropdown-list::-webkit-scrollbar-track { background: var(--color-bg-overlay); }
-            .model-dropdown-list::-webkit-scrollbar-thumb {
-                background: var(--color-border-default);
-                border-radius: 3px;
-            }
-            .model-dropdown-list::-webkit-scrollbar-thumb:hover { background: var(--color-fg-muted); }
-
-            .model-dropdown-item {
-                padding: 8px 12px;
-                cursor: pointer;
-                font-size: 13px;
-                color: var(--color-fg-default);
-                transition: background 0.1s;
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
-            }
-            .model-dropdown-item:hover { background: var(--color-bg-subtle); }
-            .model-dropdown-item.selected {
-                background: rgba(244, 235, 185, 0.14);
-                color: var(--color-accent-fg);
-                font-weight: 500;
-            }
-
-            @media (prefers-reduced-motion: reduce) {
-                .modal,
-                .test-result { animation: none; }
-            }
-        `;
-    }
-
-    addEventListeners() {
-        if (this._listenerAC) this._listenerAC.abort();
-        this._listenerAC = new AbortController();
-        const { signal } = this._listenerAC;
-
-        this.shadowRoot.addEventListener(
-            "click",
-            (e) => {
-                if (
-                    e.target.closest(".close-btn") ||
-                    e.target.classList.contains("overlay")
-                ) {
-                    this.remove();
-                }
-                if (e.target.closest(".model-dropdown-trigger")) {
-                    this._modelDropdownOpen = !this._modelDropdownOpen;
-                    const trigger = this.shadowRoot.querySelector(
-                        ".model-dropdown-trigger",
-                    );
-                    const list = this.shadowRoot.querySelector(
-                        ".model-dropdown-list",
-                    );
-                    if (trigger)
-                        trigger.classList.toggle(
-                            "open",
-                            this._modelDropdownOpen,
-                        );
-                    if (list) {
-                        list.classList.toggle("open", this._modelDropdownOpen);
-                        if (this._modelDropdownOpen && trigger) {
-                            const rect = trigger.getBoundingClientRect();
-                            list.style.top = `${rect.bottom + 2}px`;
-                            list.style.left = `${rect.left}px`;
-                            list.style.width = `${rect.width}px`;
-                            const selected = list.querySelector(
-                                ".model-dropdown-item.selected",
-                            );
-                            if (selected)
-                                selected.scrollIntoView({ block: "nearest" });
-                        }
-                    }
-                    return;
-                }
-                const item = e.target.closest(".model-dropdown-item");
-                if (item) {
-                    const newModel = item.dataset.value;
-                    this._modelDropdownOpen = false;
-                    if (newModel !== this.settings.model) {
-                        this.settings.model = newModel;
-                        this._updateModelSection();
-                    } else {
-                        const trigger = this.shadowRoot.querySelector(
-                            ".model-dropdown-trigger",
-                        );
-                        const list = this.shadowRoot.querySelector(
-                            ".model-dropdown-list",
-                        );
-                        if (trigger) trigger.classList.remove("open");
-                        if (list) list.classList.remove("open");
-                    }
-                    return;
-                }
-                // Fermer le dropdown si clic en dehors
-                if (
-                    this._modelDropdownOpen &&
-                    !e.target.closest(".model-dropdown")
-                ) {
-                    this._modelDropdownOpen = false;
-                    const trigger = this.shadowRoot.querySelector(
-                        ".model-dropdown-trigger",
-                    );
-                    const list = this.shadowRoot.querySelector(
-                        ".model-dropdown-list",
-                    );
-                    if (trigger) trigger.classList.remove("open");
-                    if (list) list.classList.remove("open");
-                }
-                if (e.target.closest(".btn-refresh")) {
-                    this.loadModels();
-                }
-                if (e.target.closest(".btn-free-only")) {
-                    this.settings.freeOnly = !this.settings.freeOnly;
-                    this._updateModelSection();
-                }
-                if (e.target.closest("#open-prompt-settings")) {
-                    showPromptSettingsModal(this.settings, (updated) => {
-                        Object.assign(this.settings, updated);
-                        this.render();
-                        this.addEventListeners();
-                    });
-                }
-            },
-            { signal },
-        );
-
-        this.shadowRoot.addEventListener(
-            "change",
-            (e) => {
-                if (e.target.id === "ai-provider-select") {
-                    this.settings.provider = e.target.value;
-                    this.settings.model = "";
-                    this.settings.apiKey = "";
-                    this.settings.hasApiKey = false;
-                    this.settings.freeOnly = false;
-                    this.testStatus = null;
-                    this.dynamicModels = [];
-                    this._modelDropdownOpen = false;
-                    const newProviderDef = AI_PROVIDERS[this.settings.provider];
-                    if (newProviderDef.dynamicModels) this.modelsLoading = true;
-                    this.render();
-                    this.addEventListeners();
-                    this.loadModels(true);
-                }
-                if (e.target.id === "ai-model-select") {
-                    this.settings.model = e.target.value;
-                }
-                if (e.target.id === "ai-auto-generate") {
-                    this.settings.autoGenerate = e.target.checked;
-                }
-                if (e.target.id === "ai-prompt-preset") {
-                    this.settings.promptPreset = e.target.value;
-                    this.render();
-                    this.addEventListeners();
-                }
-            },
-            { signal },
-        );
-
-        this.shadowRoot.addEventListener(
-            "input",
-            (e) => {
-                if (e.target.id === "ai-api-key") {
-                    this.settings.apiKey = e.target.value.trim();
-                }
-                if (e.target.id === "ai-ollama-url") {
-                    this.settings.ollamaUrl = e.target.value.trim();
-                }
-                if (e.target.id === "ai-custom-model") {
-                    this.settings.model = e.target.value.trim();
-                }
-                if (e.target.id === "ai-custom-prompt") {
-                    this.settings.customPrompt = e.target.value;
-                }
-            },
-            { signal },
-        );
-
-        this.shadowRoot.addEventListener(
-            "keydown",
-            (e) => {
-                if (e.key === "Escape") this.remove();
-            },
-            { signal },
-        );
-
-        const testBtn = this.shadowRoot.querySelector(".btn-test");
-        if (testBtn) {
-            testBtn.addEventListener(
-                "click",
-                async () => {
-                    testBtn.disabled = true;
-                    testBtn.textContent = "Testing...";
-                    this.testStatus = null;
-                    const result = await AIDescriptionService.testConnection(
-                        this.settings,
-                    );
-                    this.testStatus = result;
-                    this.render();
-                    this.addEventListeners();
-                },
-                { signal },
-            );
-        }
-
-        const saveBtn = this.shadowRoot.querySelector(".save-btn");
-        if (saveBtn) {
-            saveBtn.addEventListener(
-                "click",
-                async () => {
-                    await AIDescriptionService.saveSettings(this.settings);
-                    this.remove();
-                    showGlobalNotification("AI settings saved!", "success");
-                },
-                { signal },
-            );
-        }
-    }
-
-    render() {
-        const provider = AI_PROVIDERS[this.settings.provider];
-        const isFree =
-            this.settings.provider === "ollama" ||
-            this.settings.provider === "openrouter";
-
-        // eslint-disable-next-line no-unsanitized/property
-        this.shadowRoot.innerHTML = `
-            <style>${this.getStyles()}</style>
-            <div class="overlay">
-                <div class="modal">
-                    <header class="header">
-                        <div class="header-title">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                <circle cx="12" cy="12" r="3"></circle>
-                                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-                            </svg>
-                            <span>AI Description Settings</span>
-                        </div>
-                        <button class="close-btn" aria-label="Close">
-                            <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M3.72 3.72a.75.75 0 0 1 1.06 0L8 6.94l3.22-3.22a.749.749 0 1 1 1.06 1.06L9.06 8l3.22 3.22a.749.749 0 1 1-1.06 1.06L8 9.06l-3.22 3.22a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042L6.94 8 3.72 4.78a.75.75 0 0 1 0-1.06Z"></path></svg>
-                        </button>
-                    </header>
-
-                    <div class="content">
-                        <div class="form-group">
-                            <label for="ai-provider-select">AI Provider</label>
-                            <select id="ai-provider-select">
-                                ${Object.entries(AI_PROVIDERS)
-                                    .map(
-                                        ([key, p]) =>
-                                            `<option value="${key}" ${this.settings.provider === key ? "selected" : ""}>${p.name}</option>`,
-                                    )
-                                    .join("")}
-                            </select>
-                            <span class="helper-text">
-                                ${provider.description}
-                                ${isFree ? ' <span class="provider-badge free">Free</span>' : ""}
-                            </span>
-                        </div>
-
-                        ${this.renderProviderFields()}
-
-                        <hr class="divider">
-
-                        <button class="btn btn-secondary" id="open-prompt-settings" style="width:100%;display:flex;align-items:center;justify-content:space-between;padding:10px 14px;">
-                            <span style="display:flex;align-items:center;gap:8px;">
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"/></svg>
-                                Prompt &amp; Auto-description Settings
-                            </span>
-                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
-                        </button>
-
-                        ${this.renderTestResult()}
-                    </div>
-
-                    <footer class="footer">
-                        <button class="btn btn-test">Test Connection</button>
-                        <div style="display:flex;gap:8px;">
-                            <button class="btn btn-secondary close-btn">Cancel</button>
-                            <button class="btn btn-primary save-btn">Save Settings</button>
-                        </div>
-                    </footer>
-                </div>
-            </div>
-        `;
-    }
-
-    renderProviderFields() {
-        const { provider } = this.settings;
-        const providerDef = AI_PROVIDERS[provider];
-        let html = "";
-
-        // API Key field
-        if (providerDef.requiresApiKey) {
-            const placeholder = this.settings.hasApiKey
-                ? "Saved key — leave blank to keep it"
-                : {
-                      chatgpt: "sk-...",
-                      anthropic: "sk-ant-...",
-                      openrouter: "sk-or-...",
-                  }[provider] || "Enter API key";
-
-            html += `
-                <div class="form-group">
-                    <label for="ai-api-key">API Key</label>
-                    <input type="password" id="ai-api-key" placeholder="${placeholder}" value="${escapeHtml(this.settings.apiKey)}" autocomplete="off">
-                </div>
-            `;
-        }
-
-        // Ollama URL field
-        if (providerDef.hasUrlField) {
-            html += `
-                <div class="form-group">
-                    <label for="ai-ollama-url">Server URL</label>
-                    <input type="text" id="ai-ollama-url" placeholder="http://localhost:11434" value="${escapeHtml(this.settings.ollamaUrl || "http://localhost:11434")}">
-                    <span class="helper-text">Make sure Ollama is running locally</span>
-                </div>
-            `;
-        }
-
-        // GitHub Models / Copilot plan compatibility info
-        if (provider === "copilot") {
-            html += `
-                <div class="form-group">
-                    <span class="helper-text" style="padding:8px 12px;background:var(--color-bg-subtle);border-radius:6px;border:1px solid var(--color-border-default);">
-                        <strong style="color:var(--color-fg-default)">Auto is recommended for Copilot Student and Free.</strong>
-                        GitHub does not expose an official individual-plan endpoint to this extension, so availability is detected from GitHub Models instead of guessing your plan. GitHub Models has separate usage limits from Copilot.
-                    </span>
-                </div>
-            `;
-        }
-
-        // Dynamic model selector with loading state
-        html += `<div class="form-group" id="model-section-container">${this._renderModelSectionContent()}</div>`;
-
-        // Custom model input for Ollama
-        if (provider === "ollama") {
-            html += `
-                <div class="form-group">
-                    <label for="ai-custom-model">Or enter custom model name</label>
-                    <input type="text" id="ai-custom-model" placeholder="e.g., qwen3-vl:latest, deepseek-r1:latest" value="${escapeHtml(this.settings.model && !this.dynamicModels.find((m) => m.id === this.settings.model) ? this.settings.model : "")}">
-                    <span class="helper-text">Embedding models are automatically excluded. Use <code style="color:var(--color-accent-fg)">ollama list</code> to see installed models.</span>
-                </div>
-            `;
-        }
-
-        return html;
-    }
-
-    renderTestResult() {
-        if (!this.testStatus) return "";
-        if (this.testStatus.success) {
-            return `<div class="test-result success" role="status">Connection successful!</div>`;
-        }
-        return `<div class="test-result error" role="alert">Error: ${escapeHtml(this.testStatus.error || "Connection failed")}</div>`;
-    }
-}
-
-if (!customElements.get("ai-settings-modal")) {
-    customElements.define("ai-settings-modal", AISettingsModal);
-}
 
 // ─── Global Notification Helper ─────────────────────────────────────────────
 
@@ -1270,12 +471,15 @@ function showPromptSettingsModal(currentSettings, onSave) {
     overlay.style.cssText = `position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:100000;display:flex;align-items:center;justify-content:center;`;
 
     const modal = document.createElement("div");
+    modal.setAttribute("role", "dialog");
+    modal.setAttribute("aria-modal", "true");
+    modal.setAttribute("aria-label", "Prompt settings");
     modal.style.cssText = `
-        background:#0d1117;border:1px solid #30363d;border-radius:12px;
+        background:#111022;border:1px solid #3d395d;border-radius:12px;
         width:480px;max-height:80vh;display:flex;flex-direction:column;
         box-shadow:0 8px 32px rgba(0,0,0,0.4);overflow:hidden;
         font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif;
-        color:#c9d1d9;font-size:13px;
+        color:#f7f5ff;font-size:13px;
     `;
 
     let preset = currentSettings.promptPreset || "normal";
@@ -1284,34 +488,34 @@ function showPromptSettingsModal(currentSettings, onSave) {
 
     function render() {
         modal.innerHTML = `
-            <div style="padding:16px;background:#161b22;border-bottom:1px solid #30363d;display:flex;align-items:center;justify-content:space-between;">
+            <div style="padding:16px;background:#1b1933;border-bottom:1px solid #3d395d;display:flex;align-items:center;justify-content:space-between;">
                 <div style="display:flex;align-items:center;gap:10px;font-weight:600;font-size:14px;">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"/></svg>
                     Prompt Settings
                 </div>
-                <button class="prompt-close-btn" style="background:none;border:none;color:#d5d3dd;cursor:pointer;padding:4px;border-radius:6px;display:flex;">
+                <button class="prompt-close-btn" aria-label="Close prompt settings" style="background:none;border:none;color:#aaa5c4;cursor:pointer;padding:4px;border-radius:6px;display:flex;">
                     <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M3.72 3.72a.75.75 0 0 1 1.06 0L8 6.94l3.22-3.22a.749.749 0 1 1 1.06 1.06L9.06 8l3.22 3.22a.749.749 0 1 1-1.06 1.06L8 9.06l-3.22 3.22a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042L6.94 8 3.72 4.78a.75.75 0 0 1 0-1.06Z"></path></svg>
                 </button>
             </div>
             <div style="padding:20px;flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:16px;">
                 <div style="display:flex;flex-direction:column;gap:6px;">
-                    <label style="font-size:12px;font-weight:600;color:#d5d3dd;">Prompt preset</label>
+                    <label style="font-size:12px;font-weight:600;color:#aaa5c4;">Prompt preset</label>
                     <div style="display:flex;flex-direction:column;gap:6px;">
                         ${PROMPT_PRESETS.map(
                             (p) => `
                             <label data-preset="${p.id}" style="
                                 display:flex;align-items:flex-start;gap:10px;padding:10px 12px;
-                                background:${preset === p.id ? "#1f2937" : "#0d1117"};
-                                border:1px solid ${preset === p.id ? "#58a6ff" : "#30363d"};
-                                border-radius:8px;cursor:pointer;transition:all 0.15s;
+                                background:${preset === p.id ? "#252241" : "#111022"};
+                                border:1px solid ${preset === p.id ? "#ec3750" : "#3d395d"};
+                                border-radius:8px;cursor:pointer;transition:background-color 0.15s,border-color 0.15s,color 0.15s,transform 0.1s;
                             ">
                                 <input type="radio" name="prompt-preset" value="${p.id}" ${preset === p.id ? "checked" : ""}
-                                    style="margin-top:2px;accent-color:#58a6ff;">
+                                    style="margin-top:2px;accent-color:#ec3750;">
                                 <div style="flex:1;">
-                                    <div style="font-weight:600;font-size:13px;color:${preset === p.id ? "#58a6ff" : "#c9d1d9"};">
+                                    <div style="font-weight:600;font-size:13px;color:${preset === p.id ? "#ec3750" : "#f7f5ff"};">
                                         ${p.label}${p.recommended ? ' <span style="font-size:10px;padding:1px 6px;background:rgba(46,160,67,0.15);color:#2ea043;border-radius:10px;font-weight:500;">Recommended</span>' : ""}
                                     </div>
-                                    <div style="font-size:11px;color:#d5d3dd;margin-top:2px;">${p.desc}</div>
+                                    <div style="font-size:11px;color:#aaa5c4;margin-top:2px;">${p.desc}</div>
                                 </div>
                             </label>
                         `,
@@ -1322,26 +526,26 @@ function showPromptSettingsModal(currentSettings, onSave) {
                     preset === "custom"
                         ? `
                     <div style="display:flex;flex-direction:column;gap:6px;">
-                        <label style="font-size:12px;font-weight:600;color:#d5d3dd;">Custom prompt</label>
+                        <label style="font-size:12px;font-weight:600;color:#aaa5c4;">Custom prompt</label>
                         <textarea id="prompt-custom-input" rows="4" placeholder="e.g. Describe this project in a fun, casual tone..." style="
-                            background:#161b22;border:1px solid #30363d;border-radius:6px;padding:8px 12px;
-                            color:#c9d1d9;font-family:inherit;font-size:13px;outline:none;resize:vertical;
+                            background:#1b1933;border:1px solid #3d395d;border-radius:6px;padding:8px 12px;
+                            color:#f7f5ff;font-family:inherit;font-size:13px;outline:none;resize:vertical;
                             width:100%;box-sizing:border-box;
                         ">${escapeHtml(customPrompt)}</textarea>
-                        <span style="font-size:10px;color:#d5d3dd;">Project info (name, language, README) is appended automatically.</span>
+                        <span style="font-size:10px;color:#aaa5c4;">Project info (name, language, README) is appended automatically.</span>
                     </div>
                 `
                         : ""
                 }
-                <div style="border-top:1px solid #30363d;padding-top:14px;display:flex;align-items:center;gap:10px;">
+                <div style="border-top:1px solid #3d395d;padding-top:14px;display:flex;align-items:center;gap:10px;">
                     <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;">
-                        <input type="checkbox" id="prompt-auto-gen" ${autoGen ? "checked" : ""} style="accent-color:#58a6ff;">
+                        <input type="checkbox" id="prompt-auto-gen" ${autoGen ? "checked" : ""} style="accent-color:#ec3750;">
                         Auto-generate description on import
                     </label>
                 </div>
             </div>
-            <div style="padding:12px 16px;background:#161b22;border-top:1px solid #30363d;display:flex;justify-content:flex-end;gap:8px;">
-                <button class="prompt-close-btn" style="padding:6px 16px;background:transparent;border:1px solid #30363d;border-radius:6px;color:#c9d1d9;font-family:inherit;font-size:12px;cursor:pointer;">Cancel</button>
+            <div style="padding:12px 16px;background:#1b1933;border-top:1px solid #3d395d;display:flex;justify-content:flex-end;gap:8px;">
+                <button class="prompt-close-btn" style="padding:6px 16px;background:transparent;border:1px solid #3d395d;border-radius:6px;color:#f7f5ff;font-family:inherit;font-size:12px;cursor:pointer;">Cancel</button>
                 <button id="prompt-save-btn" style="padding:6px 16px;background:#238636;border:none;border-radius:6px;color:white;font-family:inherit;font-size:12px;font-weight:600;cursor:pointer;">Save</button>
             </div>
         `;
@@ -1628,7 +832,7 @@ function _makeDeclarationBtn(small = false) {
         align-items: center;
         padding: ${small ? "4px 9px" : "5px 10px"};
         background: rgba(88,166,255,0.12);
-        color: #58a6ff;
+        color: #ec3750;
         border: 1px solid rgba(88,166,255,0.3);
         border-radius: 5px;
         font-family: inherit;
@@ -2491,9 +1695,16 @@ class GitHubImportModal extends HTMLElement {
     }
 
     async connectedCallback() {
+        this._previousPageOverflow = document.documentElement.style.overflow;
+        document.documentElement.style.overflow = "hidden";
         await this.loadSavedData();
         this.render();
         this.addEventListeners();
+    }
+
+    disconnectedCallback() {
+        this.cancelOAuthFlow();
+        document.documentElement.style.overflow = this._previousPageOverflow || "";
     }
 
     async loadSavedData() {
@@ -2609,25 +1820,29 @@ class GitHubImportModal extends HTMLElement {
     getStyles() {
         return `
             :host {
-                --color-bg-default: #08061e;
-                --color-bg-overlay: #12102d;
-                --color-bg-subtle: #343651;
-                --color-border-default: #606684;
-                --color-border-muted: rgba(255, 255, 255, 0.16);
-                --color-fg-default: #ffffff;
-                --color-fg-muted: #d5d3dd;
-                --color-accent-fg: #f4ebb9;
-                --color-success-fg: #f4ebb9;
-                --color-success-emphasis: #fefce7;
-                --color-danger-fg: #ff9aaa;
-                --color-btn-bg: #343651;
-                --color-btn-hover-bg: #454863;
+                --color-bg-default: #111022;
+                --color-bg-overlay: #151329;
+                --color-bg-subtle: #1b1933;
+                --color-border-default: #3d395d;
+                --color-border-muted: rgba(255, 255, 255, 0.11);
+                --color-fg-default: #f7f5ff;
+                --color-fg-muted: #aaa5c4;
+                --color-accent-fg: #ec3750;
+                --color-success-fg: #65d6ad;
+                --color-success-emphasis: #83e3c0;
+                --color-danger-fg: #ff8797;
+                --color-btn-bg: #1b1933;
+                --color-btn-hover-bg: #252241;
 
                 font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
                 -webkit-font-smoothing: antialiased;
                 color: var(--color-fg-default);
                 line-height: 1.5;
                 font-size: 13px;
+                position: fixed;
+                inset: 0;
+                z-index: 2147483647;
+                display: block;
             }
 
             * { box-sizing: border-box; }
@@ -2638,20 +1853,21 @@ class GitHubImportModal extends HTMLElement {
                 left: 0;
                 width: 100%;
                 height: 100%;
-                background: rgba(8, 6, 30, 0.8);
+                background: rgba(9, 8, 20, 0.78);
+                backdrop-filter: blur(8px);
                 display: flex;
                 align-items: center;
                 justify-content: center;
-                z-index: 1000;
+                z-index: inherit;
             }
 
             .modal {
                 width: min(520px, calc(100vw - 32px));
                 max-height: min(640px, calc(100vh - 32px));
                 background: var(--color-bg-default);
-                border: 2px solid var(--color-border-default);
-                border-radius: 12px;
-                box-shadow: 0 8px 8px rgba(8, 6, 30, 0.45);
+                border: 1px solid var(--color-border-default);
+                border-radius: 18px;
+                box-shadow: 0 24px 72px rgba(0, 0, 0, 0.45);
                 display: flex;
                 flex-direction: column;
                 overflow: hidden;
@@ -2664,7 +1880,8 @@ class GitHubImportModal extends HTMLElement {
             }
 
             .header {
-                padding: 16px;
+                min-height: 76px;
+                padding: 18px 20px;
                 background: var(--color-bg-overlay);
                 border-bottom: 1px solid var(--color-border-default);
                 display: flex;
@@ -2676,19 +1893,36 @@ class GitHubImportModal extends HTMLElement {
                 display: flex;
                 align-items: center;
                 gap: 10px;
-                font-weight: 600;
-                font-size: 14px;
+                font-weight: 750;
+                font-size: 16px;
+                letter-spacing: -0.015em;
+            }
+
+            .header-title small {
+                display: block;
+                margin-bottom: 2px;
+                color: var(--color-accent-fg);
+                font-size: 9px;
+                font-weight: 800;
+                letter-spacing: 0.13em;
+                text-transform: uppercase;
             }
 
             .close-btn {
+                width: 44px;
+                height: 44px;
+                align-items: center;
+                justify-content: center;
                 background: none;
-                border: none;
+                border: 1px solid var(--color-border-default);
                 color: var(--color-fg-muted);
                 cursor: pointer;
-                padding: 4px;
-                border-radius: 6px;
+                font-size: 23px;
+                line-height: 1;
+                padding: 0;
+                border-radius: 11px;
                 display: flex;
-                transition: all 0.15s;
+                transition: background-color 0.15s, color 0.15s, transform 0.1s;
             }
 
             .close-btn:hover {
@@ -2696,15 +1930,17 @@ class GitHubImportModal extends HTMLElement {
                 color: var(--color-fg-default);
             }
 
+            .close-btn:active { transform: scale(0.96); }
+
             button:focus-visible,
             input:focus-visible,
             .repo-item:focus-visible {
-                outline: 3px solid #ffe564;
+                outline: 3px solid rgba(236, 55, 80, 0.4);
                 outline-offset: 2px;
             }
 
             .content {
-                padding: 20px;
+                padding: 22px;
                 flex: 1;
                 overflow-y: auto;
                 min-height: 200px;
@@ -2742,6 +1978,7 @@ class GitHubImportModal extends HTMLElement {
                 border-radius: 8px;
                 color: var(--color-fg-default);
                 padding: 8px 12px;
+                min-height: 44px;
                 font-size: 14px;
                 transition: border-color 0.2s, box-shadow 0.2s;
             }
@@ -2750,10 +1987,10 @@ class GitHubImportModal extends HTMLElement {
             input[type="password"]:focus {
                 outline: none;
                 border-color: var(--color-accent-fg);
-                box-shadow: 0 0 0 3px rgba(244, 235, 185, 0.24);
+                box-shadow: 0 0 0 3px rgba(236, 55, 80, 0.18);
             }
 
-            input::placeholder { color: #d5d3dd; opacity: 1; }
+            input::placeholder { color: #aaa5c4; opacity: 1; }
 
             .helper-text {
                 font-size: 12px;
@@ -2826,7 +2063,7 @@ class GitHubImportModal extends HTMLElement {
 
             .repo-item:last-child { border-bottom: none; }
             .repo-item:hover { background: rgba(255, 255, 255, 0.08); }
-            .repo-item.selected { background: rgba(244, 235, 185, 0.14); }
+            .repo-item.selected { background: rgba(236, 55, 80, 0.12); }
 
             .repo-radio {
                 margin-top: 2px;
@@ -2875,7 +2112,7 @@ class GitHubImportModal extends HTMLElement {
             }
 
             .footer {
-                padding: 16px;
+                padding: 13px 20px;
                 background: var(--color-bg-overlay);
                 border-top: 1px solid var(--color-border-default);
                 display: flex;
@@ -2884,27 +2121,29 @@ class GitHubImportModal extends HTMLElement {
             }
 
             .btn {
+                min-height: 44px;
                 padding: 8px 16px;
                 font-size: 13px;
                 font-weight: 500;
-                border-radius: 999px;
+                border-radius: 10px;
                 cursor: pointer;
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
                 gap: 6px;
-                transition: all 0.15s;
+                transition: background-color 0.15s, border-color 0.15s, color 0.15s, transform 0.1s;
                 border: 1px solid;
             }
 
             .btn-primary {
-                background-color: var(--color-success-fg);
-                border-color: var(--color-success-fg);
-                color: #08061e;
+                background-color: var(--color-accent-fg);
+                border-color: var(--color-accent-fg);
+                color: white;
             }
 
             .btn-primary:hover:not(:disabled) {
-                background-color: var(--color-success-emphasis);
+                background-color: #c82740;
+                border-color: #c82740;
             }
 
             .btn-primary:disabled {
@@ -2922,8 +2161,27 @@ class GitHubImportModal extends HTMLElement {
 
             .btn-secondary:hover {
                 background-color: var(--color-btn-hover-bg);
-                border-color: #d5d3dd;
+                border-color: #aaa5c4;
             }
+
+            .btn:active:not(:disabled) { transform: scale(0.96); }
+
+            .setup-intro { padding: 24px 16px; text-align: center; }
+            .setup-mark {
+                width: 58px;
+                height: 58px;
+                display: grid;
+                place-items: center;
+                margin: 0 auto 16px;
+                border: 1px solid rgba(236, 55, 80, 0.52);
+                border-radius: 15px;
+                background: rgba(236, 55, 80, 0.12);
+                color: var(--color-fg-default);
+            }
+            .setup-intro h3 { margin: 0 0 7px; font-size: 18px; letter-spacing: -0.02em; }
+            .setup-intro > p { margin: 0 0 20px; color: var(--color-fg-muted); font-size: 13px; }
+            .setup-intro .oauth-login-btn { width: 100%; }
+            .setup-intro .security-note { margin: 13px 0 0; font-size: 11px; }
 
             .icon { fill: currentColor; }
 
@@ -2947,8 +2205,15 @@ class GitHubImportModal extends HTMLElement {
             }
 
             .spinner {
+                width: 28px;
+                height: 28px;
+                border: 2px solid var(--color-border-default);
+                border-top-color: var(--color-accent-fg);
+                border-radius: 50%;
                 animation: spin 1s linear infinite;
             }
+
+            .spinner.small { width: 14px; height: 14px; }
 
             @media (prefers-reduced-motion: reduce) {
                 .modal,
@@ -3337,14 +2602,14 @@ class GitHubImportModal extends HTMLElement {
         this.shadowRoot.innerHTML = `
             <style>${this.getStyles()}</style>
             <div class="overlay">
-                <div class="modal">
+                <div class="modal" role="dialog" aria-modal="true" aria-labelledby="github-import-title">
                     <header class="header">
                         <div class="header-title">
                             ${this.getGitHubLogo()}
-                            <span>Import from GitHub</span>
+                            <span id="github-import-title"><small>Stardance toolkit</small>Bring in a repository</span>
                         </div>
                         <button class="close-btn" aria-label="Close">
-                            <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M3.72 3.72a.75.75 0 0 1 1.06 0L8 6.94l3.22-3.22a.749.749 0 1 1 1.06 1.06L9.06 8l3.22 3.22a.749.749 0 1 1-1.06 1.06L8 9.06l-3.22 3.22a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042L6.94 8 3.72 4.78a.75.75 0 0 1 0-1.06Z"></path></svg>
+                            <span aria-hidden="true">×</span>
                         </button>
                     </header>
 
@@ -3373,9 +2638,7 @@ class GitHubImportModal extends HTMLElement {
                 : "Loading repositories...";
         return `
             <div class="loading-state" role="status" aria-live="polite">
-                <svg class="spinner" width="32" height="32" viewBox="0 0 16 16" fill="none" stroke="#58a6ff" stroke-width="1.5">
-                    <path d="M8 2a6 6 0 1 0 6 6" stroke-linecap="round"></path>
-                </svg>
+                <span class="spinner" aria-hidden="true"></span>
                 <p>${message}</p>
             </div>
         `;
@@ -3395,20 +2658,20 @@ class GitHubImportModal extends HTMLElement {
                 ${
                     hasOAuthClientId
                         ? `
-                <div style="text-align: center; padding: 24px 16px;">
-                    <div style="width: 64px; height: 64px; margin: 0 auto 16px; background: linear-gradient(135deg, #238636 0%, #2ea043 100%); border-radius: 16px; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(35, 134, 54, 0.3);">
+                <div class="setup-intro">
+                    <div class="setup-mark">
                         ${this.getGitHubLogo()}
                     </div>
-                    <h3 style="margin: 0 0 8px; font-size: 18px; font-weight: 600; color: var(--color-fg-default);">Connect to GitHub</h3>
-                    <p style="color: var(--color-fg-muted); margin: 0 0 20px; font-size: 13px; line-height: 1.5;">
-                        Sign in to import your repositories and generate AI descriptions
+                    <h3>Connect to GitHub</h3>
+                    <p>
+                        Choose a repository, then fill the current Stardance project in one pass.
                     </p>
-                    <button class="btn btn-primary oauth-login-btn" style="width: 100%; padding: 12px 20px; font-size: 15px; font-weight: 500; display: flex; align-items: center; justify-content: center; gap: 10px; background: linear-gradient(135deg, #238636 0%, #2ea043 100%); border: none; border-radius: 8px; cursor: pointer; transition: transform 0.15s ease, box-shadow 0.15s ease; box-shadow: 0 2px 8px rgba(35, 134, 54, 0.25);" onmouseover="this.style.transform='translateY(-1px)';this.style.boxShadow='0 4px 12px rgba(35, 134, 54, 0.35)';" onmouseout="this.style.transform='translateY(0)';this.style.boxShadow='0 2px 8px rgba(35, 134, 54, 0.25)';">
+                    <button class="btn btn-primary oauth-login-btn">
                         ${this.getGitHubLogo()}
                         Sign in with GitHub
                     </button>
-                    <p style="color: var(--color-fg-muted); margin: 16px 0 0; font-size: 12px;">
-                        Secure OAuth authentication
+                    <p class="security-note">
+                        Secure device authorization. Your token stays in extension storage.
                     </p>
                     ${this.state.error ? `<p class="error-text" style="margin-top: 12px;">${this.state.error}</p>` : ""}
                 </div>
@@ -3467,9 +2730,7 @@ class GitHubImportModal extends HTMLElement {
                         Open GitHub Device Activation
                     </a>
                     <div role="status" aria-live="polite" style="display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--color-fg-muted); font-size: 13px; font-weight: 500;">
-                        <svg class="spinner" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
-                            <path d="M8 2a6 6 0 1 0 6 6" stroke-linecap="round"></path>
-                        </svg>
+                        <span class="spinner small" aria-hidden="true"></span>
                         <span class="oauth-status-text">Waiting for GitHub authorization...</span>
                     </div>
                     ${this.state.error ? `<p class="error-text" style="margin-top: 12px;">${this.state.error}</p>` : ""}
@@ -3550,219 +2811,6 @@ if (!customElements.get("github-import-modal")) {
 
 // ─── Button Injection ───────────────────────────────────────────────────────
 
-function injectImportButton() {
-    if (document.querySelector("#gh-import-btn")) return;
-
-    const heading = Array.from(
-        document.querySelectorAll('h1, h2, h3, [role="heading"]'),
-    ).find((el) => el.textContent.trim() === "Create a new Project");
-
-    if (!heading) return;
-
-    // Import button
-    const button = document.createElement("button");
-    button.id = "gh-import-btn";
-    button.innerHTML = `
-        <svg height="14" width="14" viewBox="320 320 440 440" style="fill: currentColor; margin-right: 4px;">
-            <g transform="translate(0,1080) scale(0.1,-0.1)" fill="currentColor" stroke="none"><path d="M5185 7549 c-351 -37 -680 -154 -970 -346 -370 -245 -635 -563 -810 -973 -186 -436 -214 -956 -78 -1435 124 -435 404 -841 770 -1116 216 -163 551 -329 664 -329 31 0 47 7 70 29 l29 29 0 222 0 221 -72 -8 c-115 -13 -286 -8 -355 10 -146 38 -221 103 -300 262 -90 179 -147 250 -259 327 -22 14 -46 38 -54 52 -12 24 -12 29 3 44 29 29 150 23 219 -11 70 -34 153 -115 213 -206 135 -205 312 -263 563 -185 42 14 53 22 58 43 20 102 59 188 106 237 l29 31 -63 7 c-212 24 -415 96 -564 201 -146 104 -252 265 -308 465 -44 156 -59 421 -32 562 26 132 96 285 173 377 l29 34 -18 71 c-12 47 -19 107 -19 177 0 112 8 164 42 267 l21 62 47 0 c108 0 283 -65 466 -174 l80 -48 95 21 c162 36 248 45 445 45 197 0 283 -9 445 -45 l96 -21 64 42 c161 104 359 180 471 180 56 0 57 0 72 -37 8 -21 22 -73 32 -116 22 -97 17 -308 -8 -375 l-16 -42 50 -66 c61 -81 98 -153 135 -264 27 -82 28 -92 28 -285 0 -182 -2 -210 -26 -312 -67 -280 -213 -476 -443 -591 -124 -61 -293 -110 -447 -128 l-58 -7 30 -34 c42 -47 68 -103 91 -190 17 -68 19 -113 19 -435 0 -301 2 -364 15 -388 34 -65 96 -67 245 -5 334 136 624 345 841 603 407 486 582 1092 493 1712 -115 803 -679 1479 -1447 1735 -291 97 -614 134 -902 104z"/><path d="M5208 6210 c-67 -20 -101 -65 -108 -140 l-5 -55 -66 -7 c-108 -10 -177 -57 -218 -148 -19 -40 -21 -65 -21 -248 l0 -202 -54 -24 c-59 -26 -76 -48 -76 -97 0 -42 77 -201 122 -253 l33 -38 50 18 c37 13 78 18 155 18 115 -1 170 -15 253 -65 l47 -29 0 340 0 340 -47 -19 c-27 -10 -95 -38 -153 -61 -58 -23 -111 -44 -117 -47 -10 -4 -13 28 -13 140 0 139 1 147 22 161 19 14 74 16 394 16 349 0 372 -1 388 -19 14 -16 16 -38 14 -159 l-3 -140 -160 64 c-88 35 -161 64 -162 64 -2 0 -3 -152 -3 -339 l0 -338 73 37 c111 59 238 75 347 45 30 -8 64 -17 75 -20 15 -4 29 6 59 47 50 69 108 192 109 235 1 44 -29 83 -80 101 l-41 15 -4 206 c-3 192 -5 209 -26 253 -46 92 -134 148 -236 148 l-46 0 0 38 c0 61 -38 123 -90 150 -41 20 -57 22 -215 21 -93 0 -182 -4 -197 -9z"/><path d="M4912 4864 c-24 -8 -77 -37 -118 -64 -45 -29 -96 -53 -129 -61 -51 -11 -57 -10 -108 15 -70 34 -109 34 -136 0 -12 -15 -21 -35 -21 -45 0 -51 105 -116 205 -126 76 -8 175 25 271 90 74 50 80 52 145 52 63 0 70 -2 136 -48 182 -125 295 -128 473 -12 47 31 95 58 108 62 52 13 112 -4 183 -51 104 -69 160 -89 254 -90 70 -1 87 3 138 29 65 32 87 57 87 95 0 33 -38 70 -73 70 -14 0 -46 -10 -69 -22 -79 -42 -140 -28 -280 62 -78 51 -125 63 -218 58 -80 -5 -119 -20 -220 -87 -125 -83 -169 -81 -303 16 -26 19 -70 44 -97 54 -61 23 -167 24 -228 3z"/></g>
-        </svg>
-        Import
-    `;
-    button.style.cssText = `
-        display: inline-flex;
-        align-items: center;
-        padding: 6px 10px;
-        margin-left: 12px;
-        background-color: #24292f;
-        color: white;
-        border: none;
-        border-radius: 6px;
-        font-family: inherit;
-        font-size: 12px;
-        font-weight: 500;
-        cursor: pointer;
-        transition: background-color 0.15s;
-        vertical-align: middle;
-    `;
-
-    button.addEventListener("mouseenter", () => {
-        button.style.backgroundColor = "#32383f";
-    });
-    button.addEventListener("mouseleave", () => {
-        button.style.backgroundColor = "#24292f";
-    });
-
-    button.addEventListener("click", () => {
-        if (!document.querySelector("github-import-modal")) {
-            const modal = document.createElement("github-import-modal");
-            document.body.appendChild(modal);
-        }
-    });
-
-    // AI Settings button (gear icon)
-    const settingsBtn = document.createElement("button");
-    settingsBtn.id = "ai-settings-btn";
-    settingsBtn.title = "AI Description Settings";
-    settingsBtn.innerHTML = `
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="3"></circle>
-            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-        </svg>
-    `;
-    settingsBtn.style.cssText = `
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        padding: 6px;
-        margin-left: 6px;
-        background-color: #24292f;
-        color: white;
-        border: none;
-        border-radius: 6px;
-        font-size: 12px;
-        cursor: pointer;
-        transition: background-color 0.15s;
-        vertical-align: middle;
-    `;
-
-    settingsBtn.addEventListener("mouseenter", () => {
-        settingsBtn.style.backgroundColor = "#32383f";
-    });
-    settingsBtn.addEventListener("mouseleave", () => {
-        settingsBtn.style.backgroundColor = "#24292f";
-    });
-
-    settingsBtn.addEventListener("click", () => {
-        if (!document.querySelector("ai-settings-modal")) {
-            const modal = document.createElement("ai-settings-modal");
-            document.body.appendChild(modal);
-        }
-    });
-
-    // Changelog button
-    const changelogBtn = document.createElement("button");
-    changelogBtn.id = "changelog-btn";
-    changelogBtn.title = "Changelog";
-    changelogBtn.innerHTML = `
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-            <polyline points="14 2 14 8 20 8"></polyline>
-            <line x1="16" y1="13" x2="8" y2="13"></line>
-            <line x1="16" y1="17" x2="8" y2="17"></line>
-            <polyline points="10 9 9 9 8 9"></polyline>
-        </svg>
-    `;
-    changelogBtn.style.cssText = `
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        padding: 6px;
-        margin-left: 6px;
-        background-color: #24292f;
-        color: white;
-        border: none;
-        border-radius: 6px;
-        font-size: 12px;
-        cursor: pointer;
-        transition: background-color 0.15s;
-        vertical-align: middle;
-    `;
-
-    changelogBtn.addEventListener("mouseenter", () => {
-        changelogBtn.style.backgroundColor = "#32383f";
-    });
-    changelogBtn.addEventListener("mouseleave", () => {
-        changelogBtn.style.backgroundColor = "#24292f";
-    });
-
-    changelogBtn.addEventListener("click", () => {
-        showChangelogModal();
-    });
-
-    // Generate Description button (star icon - same style as settings/changelog)
-    const generateBtn = document.createElement("button");
-    generateBtn.id = "ai-generate-heading-btn";
-    generateBtn.title = "Generate description with AI";
-    generateBtn.innerHTML = `
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z"/>
-        </svg>
-    `;
-    generateBtn.style.cssText = `
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        padding: 6px;
-        margin-left: 6px;
-        background-color: #24292f;
-        color: white;
-        border: none;
-        border-radius: 6px;
-        font-size: 12px;
-        cursor: pointer;
-        transition: background-color 0.15s;
-        vertical-align: middle;
-    `;
-
-    generateBtn.addEventListener("mouseenter", () => {
-        generateBtn.style.backgroundColor = "#32383f";
-    });
-    generateBtn.addEventListener("mouseleave", () => {
-        generateBtn.style.backgroundColor = "#24292f";
-    });
-
-    generateBtn.addEventListener("click", () => {
-        triggerAIGeneration();
-    });
-
-    // Report Issue button (bug icon)
-    const issueBtn = document.createElement("button");
-    issueBtn.id = "report-issue-btn";
-    issueBtn.title = "Report an issue";
-    issueBtn.innerHTML = `
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="10"></circle>
-            <line x1="12" y1="8" x2="12" y2="12"></line>
-            <line x1="12" y1="16" x2="12.01" y2="16"></line>
-        </svg>
-    `;
-    issueBtn.style.cssText = `
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        padding: 6px;
-        margin-left: 6px;
-        background-color: #24292f;
-        color: white;
-        border: none;
-        border-radius: 6px;
-        font-size: 12px;
-        cursor: pointer;
-        transition: background-color 0.15s;
-        vertical-align: middle;
-    `;
-
-    issueBtn.addEventListener("mouseenter", () => {
-        issueBtn.style.backgroundColor = "#32383f";
-    });
-    issueBtn.addEventListener("mouseleave", () => {
-        issueBtn.style.backgroundColor = "#24292f";
-    });
-
-    issueBtn.addEventListener("click", () => {
-        showReportIssueModal();
-    });
-
-    // Insert buttons inside the heading
-    heading.style.display = "inline-flex";
-    heading.style.alignItems = "center";
-    heading.appendChild(button);
-    heading.appendChild(settingsBtn);
-    heading.appendChild(generateBtn);
-    heading.appendChild(changelogBtn);
-    heading.appendChild(issueBtn);
-}
-
 function ensureStardanceControlStyles() {
     if (document.querySelector("#stardance-github-import-styles")) return;
     const style = document.createElement("style");
@@ -3771,23 +2819,22 @@ function ensureStardanceControlStyles() {
         .sd-import-toolbar {
             display: flex;
             align-items: center;
-            justify-content: center;
-            flex-wrap: wrap;
+            justify-content: flex-start;
             gap: 8px;
             margin: 12px 0;
-            font-family: "Exo 2", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            padding: 0;
+            font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
         }
         .project-show__panel-actions > .sd-import-toolbar {
-            justify-content: flex-start;
-            margin: 0 auto 0 0;
+            margin: 0 0 0 auto;
         }
         .sd-import-action {
-            min-height: 36px;
-            padding: 7px 14px;
-            border: 1px solid #606684;
+            min-height: 40px;
+            padding: 8px 14px;
+            border: 1px solid rgba(17, 16, 34, 0.28);
             border-radius: 999px;
-            background: #343651;
-            color: #fff;
+            background: rgba(247, 245, 255, 0.92);
+            color: #111022;
             font: inherit;
             font-size: 13px;
             font-weight: 650;
@@ -3797,27 +2844,94 @@ function ensureStardanceControlStyles() {
                         color 180ms cubic-bezier(0.22, 1, 0.36, 1);
         }
         .sd-import-action:hover {
-            background: #454863;
-            border-color: #f4ebb9;
+            background: #fff;
+            border-color: #111022;
+            color: #111022;
         }
         .sd-import-action--primary {
-            border-color: #f4ebb9;
-            background: #f4ebb9;
-            color: #08061e;
+            border-color: #ec3750;
+            background: #ec3750;
+            color: #fff;
         }
         .sd-import-action--primary:hover {
-            background: #fefce7;
-            color: #08061e;
+            border-color: #c82740;
+            background: #c82740;
+            color: #fff;
         }
+        .sd-import-action:active { transform: scale(0.96); }
         .sd-import-action:focus-visible {
-            outline: 3px solid #ffe564;
+            outline: 3px solid rgba(236, 55, 80, 0.4);
             outline-offset: 2px;
         }
+        .sd-tools-wrap { position: relative; }
+        .sd-tools-trigger {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+        }
+        .sd-tools-trigger svg { transition: transform 160ms ease; }
+        .sd-tools-trigger[aria-expanded="true"] svg { transform: rotate(180deg); }
+        .sd-tools-menu {
+            min-width: 190px;
+            position: absolute;
+            right: 0;
+            bottom: calc(100% + 8px);
+            z-index: 2147483646;
+            display: none;
+            padding: 6px;
+            border: 1px solid #3d395d;
+            border-radius: 13px;
+            background: #151329;
+            box-shadow: 0 16px 40px rgba(9, 8, 20, 0.42);
+        }
+        .sd-tools-menu[data-open="true"] { display: grid; gap: 3px; }
+        .sd-tools-menu .sd-import-action {
+            width: 100%;
+            justify-content: flex-start;
+            border: 0;
+            border-radius: 8px;
+            background: transparent;
+            color: #f7f5ff;
+            text-align: left;
+        }
+        .sd-tools-menu .sd-import-action:hover { background: #252241; }
+        .gh-prompt-overlay,
+        .gh-changelog-overlay,
+        .gh-issue-overlay {
+            z-index: 2147483647 !important;
+            box-sizing: border-box;
+            padding: 16px !important;
+            background: rgba(9, 8, 20, 0.78) !important;
+            backdrop-filter: blur(8px) !important;
+        }
+        .gh-prompt-overlay > div,
+        .gh-changelog-overlay > div,
+        .gh-issue-overlay > div {
+            width: min(540px, 100%) !important;
+            max-height: calc(100dvh - 32px) !important;
+            border-radius: 18px !important;
+            box-shadow: 0 24px 72px rgba(0, 0, 0, 0.45) !important;
+        }
+        .gh-prompt-overlay button,
+        .gh-changelog-overlay button,
+        .gh-issue-overlay button,
+        .gh-issue-overlay input,
+        .gh-issue-overlay select { min-height: 40px; }
+        .gh-prompt-overlay #prompt-save-btn,
+        .gh-issue-overlay #issue-submit-btn {
+            border-color: #ec3750 !important;
+            background: #ec3750 !important;
+            color: #fff !important;
+        }
+        .gh-prompt-overlay #prompt-save-btn:hover,
+        .gh-issue-overlay #issue-submit-btn:hover { background: #c82740 !important; }
         @media (max-width: 640px) {
             .project-show__panel-actions > .sd-import-toolbar {
-                width: 100%;
+                width: auto;
                 margin-bottom: 8px;
             }
+            .sd-import-action { padding-inline: 12px; }
+            .sd-tools-menu { position: fixed; right: 12px; bottom: 12px; left: 12px; }
         }
         @media (prefers-reduced-motion: reduce) {
             .sd-import-action { transition: none; }
@@ -3865,7 +2979,7 @@ function injectStardanceControls() {
     toolbar.setAttribute("aria-label", "Stardance GitHub Importer");
     toolbar.appendChild(
         makeStardanceAction(
-            "Import GitHub",
+            "Import from GitHub",
             isNewProjectPage()
                 ? "Create a Stardance software project from GitHub"
                 : "Fill this Stardance project from GitHub",
@@ -3873,8 +2987,37 @@ function injectStardanceControls() {
             true,
         ),
     );
-    toolbar.appendChild(
+
+    const toolsWrap = document.createElement("div");
+    toolsWrap.className = "sd-tools-wrap";
+    const toolsTrigger = makeStardanceAction(
+        "Tools",
+        "Open extension tools",
+        () => {
+            const open = toolsMenu.dataset.open !== "true";
+            toolsMenu.dataset.open = String(open);
+            toolsTrigger.setAttribute("aria-expanded", String(open));
+            if (open) toolsMenu.querySelector("button")?.focus();
+        },
+    );
+    toolsTrigger.classList.add("sd-tools-trigger");
+    toolsTrigger.setAttribute("aria-haspopup", "menu");
+    toolsTrigger.setAttribute("aria-expanded", "false");
+    toolsTrigger.insertAdjacentHTML(
+        "beforeend",
+        '<svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 6 4 4 4-4"/></svg>',
+    );
+    const toolsMenu = document.createElement("div");
+    toolsMenu.className = "sd-tools-menu";
+    toolsMenu.dataset.open = "false";
+    toolsMenu.setAttribute("role", "menu");
+    const closeToolsMenu = () => {
+        toolsMenu.dataset.open = "false";
+        toolsTrigger.setAttribute("aria-expanded", "false");
+    };
+    toolsMenu.appendChild(
         makeStardanceAction("AI settings", "Open AI settings", () => {
+            closeToolsMenu();
             if (!document.querySelector("ai-settings-modal")) {
                 document.body.appendChild(
                     document.createElement("ai-settings-modal"),
@@ -3882,16 +3025,32 @@ function injectStardanceControls() {
             }
         }),
     );
-    toolbar.appendChild(
+    toolsMenu.appendChild(
         makeStardanceAction("What's new", "Open the changelog", () => {
+            closeToolsMenu();
             showChangelogModal();
         }),
     );
-    toolbar.appendChild(
+    toolsMenu.appendChild(
         makeStardanceAction("Report issue", "Report an extension issue", () => {
+            closeToolsMenu();
             showReportIssueModal();
         }),
     );
+    toolsMenu.querySelectorAll("button").forEach((button) => {
+        button.setAttribute("role", "menuitem");
+    });
+    toolsWrap.append(toolsTrigger, toolsMenu);
+    toolsWrap.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+            closeToolsMenu();
+            toolsTrigger.focus();
+        }
+    });
+    toolsWrap.addEventListener("focusout", (event) => {
+        if (!toolsWrap.contains(event.relatedTarget)) closeToolsMenu();
+    });
+    toolbar.appendChild(toolsWrap);
 
     if (before) target.insertBefore(toolbar, before);
     else target.appendChild(toolbar);
@@ -3979,13 +3138,16 @@ function showChangelogModal() {
     `;
 
     const modal = document.createElement("div");
+    modal.setAttribute("role", "dialog");
+    modal.setAttribute("aria-modal", "true");
+    modal.setAttribute("aria-label", "What's new");
     modal.style.cssText = `
-        width:400px;max-height:480px;background:#0d1117;border:1px solid #30363d;
+        width:400px;max-height:480px;background:#111022;border:1px solid #3d395d;
         border-radius:12px;box-shadow:0 16px 48px rgba(1,4,9,0.9);display:flex;
         flex-direction:column;overflow:hidden;
         animation:modalFadeIn 0.2s cubic-bezier(0,0,0.2,1);
         font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif;
-        color:#c9d1d9;font-size:13px;
+        color:#f7f5ff;font-size:13px;
     `;
 
     let changesHtml = "";
@@ -3993,18 +3155,18 @@ function showChangelogModal() {
         changesHtml += `
             <div style="margin-bottom:16px;">
                 <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
-                    <span style="font-weight:600;font-size:14px;color:#c9d1d9;">v${entry.version}</span>
+                    <span style="font-weight:600;font-size:14px;color:#f7f5ff;">v${entry.version}</span>
                     ${entry === CHANGELOG[0] ? '<span style="padding:2px 8px;border-radius:12px;font-size:11px;font-weight:500;background:rgba(46,160,67,0.15);color:#2ea043;">Latest</span>' : ""}
                 </div>
                 <ul style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px;">
-                    ${entry.changes.map((c) => `<li style="color:#d5d3dd;font-size:12px;">${c}</li>`).join("")}
+                    ${entry.changes.map((c) => `<li style="color:#aaa5c4;font-size:12px;">${c}</li>`).join("")}
                 </ul>
             </div>
         `;
     }
 
     modal.innerHTML = `
-        <div style="padding:16px;background:#161b22;border-bottom:1px solid #30363d;display:flex;align-items:center;justify-content:space-between;">
+        <div style="padding:16px;background:#1b1933;border-bottom:1px solid #3d395d;display:flex;align-items:center;justify-content:space-between;">
             <div style="display:flex;align-items:center;gap:10px;font-weight:600;font-size:14px;">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
@@ -4014,14 +3176,14 @@ function showChangelogModal() {
                 </svg>
                 <span>Changelog</span>
             </div>
-            <button class="changelog-close-btn" style="background:none;border:none;color:#d5d3dd;cursor:pointer;padding:4px;border-radius:6px;display:flex;">
+            <button class="changelog-close-btn" aria-label="Close what's new" style="background:none;border:none;color:#aaa5c4;cursor:pointer;padding:4px;border-radius:6px;display:flex;">
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M3.72 3.72a.75.75 0 0 1 1.06 0L8 6.94l3.22-3.22a.749.749 0 1 1 1.06 1.06L9.06 8l3.22 3.22a.749.749 0 1 1-1.06 1.06L8 9.06l-3.22 3.22a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042L6.94 8 3.72 4.78a.75.75 0 0 1 0-1.06Z"></path></svg>
             </button>
         </div>
         <div style="padding:20px;flex:1;overflow-y:auto;">
             ${changesHtml}
         </div>
-        <div style="padding:12px 16px;background:#161b22;border-top:1px solid #30363d;text-align:center;">
+        <div style="padding:12px 16px;background:#1b1933;border-top:1px solid #3d395d;text-align:center;">
             <span style="font-size:11px;color:#c1c1c9;">Stardance GitHub Importer v${CHANGELOG[0].version}</span>
         </div>
     `;
@@ -4167,7 +3329,7 @@ const ISSUE_TEMPLATES = [
     },
 ];
 
-const _issueSelectStyle = `background:#161b22;border:1px solid #30363d;border-radius:6px;padding:6px 10px;color:#c9d1d9;font-family:inherit;font-size:12px;outline:none;appearance:auto;cursor:pointer;`;
+const _issueSelectStyle = `background:#1b1933;border:1px solid #3d395d;border-radius:6px;padding:6px 10px;color:#f7f5ff;font-family:inherit;font-size:12px;outline:none;appearance:auto;cursor:pointer;`;
 
 function _detectBrowser() {
     const ua = navigator.userAgent;
@@ -4221,16 +3383,19 @@ function showReportIssueModal() {
     overlay.style.cssText = `position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:99999;display:flex;align-items:center;justify-content:center;`;
 
     const modal = document.createElement("div");
+    modal.setAttribute("role", "dialog");
+    modal.setAttribute("aria-modal", "true");
+    modal.setAttribute("aria-label", "Report an issue");
     modal.style.cssText = `
-        background:#0d1117;border:1px solid #30363d;border-radius:12px;
+        background:#111022;border:1px solid #3d395d;border-radius:12px;
         width:540px;max-height:85vh;display:flex;flex-direction:column;
         box-shadow:0 8px 32px rgba(0,0,0,0.4);overflow:hidden;
         font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif;
-        color:#c9d1d9;font-size:13px;
+        color:#f7f5ff;font-size:13px;
     `;
 
     const version = CHANGELOG[0]?.version || "unknown";
-    const _iStyle = `background:#161b22;border:1px solid #30363d;border-radius:6px;padding:5px 8px;color:#c9d1d9;font-family:inherit;font-size:11px;outline:none;width:100%;box-sizing:border-box;margin-top:4px;`;
+    const _iStyle = `background:#1b1933;border:1px solid #3d395d;border-radius:6px;padding:5px 8px;color:#f7f5ff;font-family:inherit;font-size:11px;outline:none;width:100%;box-sizing:border-box;margin-top:4px;`;
 
     // Persistent state across re-renders
     const S = {
@@ -4281,10 +3446,10 @@ function showReportIssueModal() {
             .map(
                 (f) => `
             <div style="display:flex;flex-direction:column;gap:4px;">
-                <label style="font-size:12px;font-weight:600;color:#d5d3dd;">${f.label}</label>
+                <label style="font-size:12px;font-weight:600;color:#aaa5c4;">${f.label}</label>
                 <textarea data-field="${f.id}" rows="${f.rows}" placeholder="${f.placeholder}" style="
-                    background:#161b22;border:1px solid #30363d;border-radius:6px;padding:8px 12px;
-                    color:#c9d1d9;font-family:inherit;font-size:13px;outline:none;resize:vertical;
+                    background:#1b1933;border:1px solid #3d395d;border-radius:6px;padding:8px 12px;
+                    color:#f7f5ff;font-family:inherit;font-size:13px;outline:none;resize:vertical;
                     width:100%;box-sizing:border-box;
                 "></textarea>
             </div>
@@ -4302,7 +3467,7 @@ function showReportIssueModal() {
         }
         container.innerHTML = `
             <div style="display:flex;flex-direction:column;gap:6px;">
-                <label style="font-size:12px;font-weight:600;color:#d5d3dd;">Labels</label>
+                <label style="font-size:12px;font-weight:600;color:#aaa5c4;">Labels</label>
                 <div style="display:flex;flex-wrap:wrap;gap:6px;">
                     ${S.repoLabels
                         .map((l) => {
@@ -4312,7 +3477,7 @@ function showReportIssueModal() {
                                 : "8b949e";
                             return `<button data-label="${escapeHtml(l.name)}" class="issue-label-chip" title="${escapeHtml(l.description || "")}" style="
                             padding:3px 10px;border-radius:12px;font-size:11px;font-family:inherit;cursor:pointer;
-                            border:1px solid #${safeColor};transition:all 0.15s;
+                            border:1px solid #${safeColor};transition:background-color 0.15s,border-color 0.15s,color 0.15s,transform 0.1s;
                             background:${sel ? "#" + safeColor + "30" : "transparent"};
                             color:${sel ? "#fff" : "#" + safeColor};
                             font-weight:${sel ? "600" : "400"};
@@ -4340,28 +3505,28 @@ function showReportIssueModal() {
     function renderModal() {
         saveState();
         modal.innerHTML = `
-            <div style="padding:16px;background:#161b22;border-bottom:1px solid #30363d;display:flex;align-items:center;justify-content:space-between;">
+            <div style="padding:16px;background:#1b1933;border-bottom:1px solid #3d395d;display:flex;align-items:center;justify-content:space-between;">
                 <div style="display:flex;align-items:center;gap:10px;font-weight:600;font-size:14px;">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line>
                     </svg>
                     <span>Report an Issue</span>
                 </div>
-                <button class="issue-close-btn" style="background:none;border:none;color:#d5d3dd;cursor:pointer;padding:4px;border-radius:6px;display:flex;">
+                <button class="issue-close-btn" aria-label="Close issue form" style="background:none;border:none;color:#aaa5c4;cursor:pointer;padding:4px;border-radius:6px;display:flex;">
                     <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M3.72 3.72a.75.75 0 0 1 1.06 0L8 6.94l3.22-3.22a.749.749 0 1 1 1.06 1.06L9.06 8l3.22 3.22a.749.749 0 1 1-1.06 1.06L8 9.06l-3.22 3.22a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042L6.94 8 3.72 4.78a.75.75 0 0 1 0-1.06Z"></path></svg>
                 </button>
             </div>
             <div style="padding:20px;flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:14px;">
                 <div style="display:flex;flex-direction:column;gap:6px;">
-                    <label style="font-size:12px;font-weight:600;color:#d5d3dd;">Issue type</label>
+                    <label style="font-size:12px;font-weight:600;color:#aaa5c4;">Issue type</label>
                     <div id="issue-type-select" style="display:flex;gap:8px;flex-wrap:wrap;">
                         ${ISSUE_TEMPLATES.map(
                             (t, i) => `
                             <button data-idx="${i}" class="issue-type-btn" style="
-                                flex:1;min-width:100px;padding:10px 8px;background:${i === S.type ? "#1f2937" : "#0d1117"};
-                                border:1px solid ${i === S.type ? "#58a6ff" : "#30363d"};border-radius:8px;
-                                color:${i === S.type ? "#f4ebb9" : "#d5d3dd"};cursor:pointer;text-align:center;
-                                font-family:inherit;font-size:12px;transition:all 0.15s;
+                                flex:1;min-width:100px;padding:10px 8px;background:${i === S.type ? "#252241" : "#111022"};
+                                border:1px solid ${i === S.type ? "#ec3750" : "#3d395d"};border-radius:8px;
+                                color:${i === S.type ? "#f4ebb9" : "#aaa5c4"};cursor:pointer;text-align:center;
+                                font-family:inherit;font-size:12px;transition:background-color 0.15s,border-color 0.15s,color 0.15s,transform 0.1s;
                             ">
                                 <div style="font-size:16px;margin-bottom:2px;">${t.icon}</div>
                                 <div style="font-weight:600;">${t.label}</div>
@@ -4372,10 +3537,10 @@ function showReportIssueModal() {
                     </div>
                 </div>
                 <div style="display:flex;flex-direction:column;gap:6px;">
-                    <label style="font-size:12px;font-weight:600;color:#d5d3dd;">Title</label>
+                    <label style="font-size:12px;font-weight:600;color:#aaa5c4;">Title</label>
                     <input id="issue-title-input" type="text" placeholder="Brief summary" style="
-                        background:#161b22;border:1px solid #30363d;border-radius:6px;padding:8px 12px;
-                        color:#c9d1d9;font-family:inherit;font-size:13px;outline:none;width:100%;box-sizing:border-box;
+                        background:#1b1933;border:1px solid #3d395d;border-radius:6px;padding:8px 12px;
+                        color:#f7f5ff;font-family:inherit;font-size:13px;outline:none;width:100%;box-sizing:border-box;
                     ">
                 </div>
                 <div id="issue-fields-container" style="display:flex;flex-direction:column;gap:12px;">
@@ -4384,24 +3549,24 @@ function showReportIssueModal() {
                 <div id="issue-labels-section"></div>
                 <div style="display:flex;gap:10px;align-items:end;">
                     <div style="flex:1;display:flex;flex-direction:column;gap:4px;">
-                        <label style="font-size:11px;font-weight:600;color:#d5d3dd;">Browser</label>
+                        <label style="font-size:11px;font-weight:600;color:#aaa5c4;">Browser</label>
                         <select id="issue-browser" style="${_issueSelectStyle}">
                             ${ISSUE_BROWSERS.map((b) => `<option value="${b}" ${b === S.browser ? "selected" : ""}>${b}</option>`).join("")}
                         </select>
                         ${S.browser === "Other" ? `<input id="issue-browser-custom" type="text" placeholder="Your browser name" value="${escapeHtml(S.browserCustom)}" style="${_iStyle}">` : ""}
                     </div>
                     <div style="flex:1;display:flex;flex-direction:column;gap:4px;">
-                        <label style="font-size:11px;font-weight:600;color:#d5d3dd;">OS</label>
+                        <label style="font-size:11px;font-weight:600;color:#aaa5c4;">OS</label>
                         <select id="issue-os" style="${_issueSelectStyle}">
                             ${ISSUE_OS_LIST.map((o) => `<option value="${o}" ${o === S.os ? "selected" : ""}>${o}</option>`).join("")}
                         </select>
                         ${S.os === "Other" ? `<input id="issue-os-custom" type="text" placeholder="Your OS name" value="${escapeHtml(S.osCustom)}" style="${_iStyle}">` : ""}
                     </div>
-                    <div style="display:flex;align-items:center;padding:6px 10px;background:#343651;border:1px solid #606684;border-radius:6px;font-size:11px;color:#d5d3dd;white-space:nowrap;">v${version}</div>
+                    <div style="display:flex;align-items:center;padding:6px 10px;background:#343651;border:1px solid #606684;border-radius:6px;font-size:11px;color:#aaa5c4;white-space:nowrap;">v${version}</div>
                 </div>
             </div>
-            <div style="padding:12px 16px;background:#161b22;border-top:1px solid #30363d;display:flex;justify-content:flex-end;gap:8px;">
-                <button class="issue-close-btn" style="padding:6px 16px;background:transparent;border:1px solid #30363d;border-radius:6px;color:#c9d1d9;font-family:inherit;font-size:12px;cursor:pointer;">Cancel</button>
+            <div style="padding:12px 16px;background:#1b1933;border-top:1px solid #3d395d;display:flex;justify-content:flex-end;gap:8px;">
+                <button class="issue-close-btn" style="padding:6px 16px;background:transparent;border:1px solid #3d395d;border-radius:6px;color:#f7f5ff;font-family:inherit;font-size:12px;cursor:pointer;">Cancel</button>
                 <button id="issue-submit-btn" style="padding:6px 16px;background:#238636;border:none;border-radius:6px;color:white;font-family:inherit;font-size:12px;font-weight:600;cursor:pointer;transition:background 0.15s;">Submit Issue</button>
             </div>
         `;
@@ -4536,6 +3701,7 @@ function showReportIssueModal() {
 let stardanceInitTimer = null;
 
 function initializeStardanceImporter() {
+    ensureStardanceControlStyles();
     injectStardanceControls();
     injectAIDeclarationButton();
     attachRepoInputWatcher();

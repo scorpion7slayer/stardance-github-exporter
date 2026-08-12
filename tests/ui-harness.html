@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Stardance extension UI harness</title>
+        <style>
+            body { margin: 0; min-height: 100vh; background: #f3f0ff; }
+        </style>
+        <script>
+            const responseTypes = {
+                GET_AI_SETTINGS: "AI_SETTINGS_RESULT",
+                SAVE_AI_SETTINGS: "AI_SETTINGS_SAVED",
+                AI_FETCH_MODELS: "AI_MODELS_RESULT",
+                AI_TEST_CONNECTION: "AI_TEST_RESULT",
+                OPENAI_AUTH_STATUS: "OPENAI_AUTH_STATUS_RESULT",
+                OPENAI_AUTH_START: "OPENAI_AUTH_START_RESULT",
+                OPENAI_AUTH_POLL: "OPENAI_AUTH_POLL_RESULT",
+                OPENAI_AUTH_LOGOUT: "OPENAI_AUTH_LOGOUT_RESULT",
+            };
+
+            window.addEventListener("message", (event) => {
+                const responseType = responseTypes[event.data.type];
+                if (!responseType) return;
+                const provider = event.data.settings?.provider || "hackclub";
+                const sizes = {
+                    hackclub: 32,
+                    openrouter: 24,
+                    opencode: 20,
+                    "opencode-go": 16,
+                };
+                const models = Array.from(
+                    { length: sizes[provider] || 8 },
+                    (_, index) => ({
+                        id: `${provider}/model-${index + 1}`,
+                        name: `${provider} model ${index + 1}`,
+                        free: index % 4 === 0,
+                    }),
+                );
+                const payloads = {
+                    GET_AI_SETTINGS: {
+                        settings: {
+                            provider: "hackclub",
+                            model: "",
+                            autoGenerate: true,
+                        },
+                    },
+                    SAVE_AI_SETTINGS: { success: true },
+                    AI_FETCH_MODELS: { models },
+                    AI_TEST_CONNECTION: { success: true, message: "OK" },
+                    OPENAI_AUTH_STATUS: { connected: false },
+                    OPENAI_AUTH_START: {
+                        userCode: "STAR-DANCE",
+                        verificationUri: "https://auth.openai.com/codex/device",
+                        interval: 5,
+                    },
+                    OPENAI_AUTH_POLL: { pending: true, interval: 5 },
+                    OPENAI_AUTH_LOGOUT: { success: true },
+                };
+                setTimeout(
+                    () =>
+                        window.postMessage(
+                            {
+                                type: responseType,
+                                requestId: event.data.requestId,
+                                ...payloads[event.data.type],
+                            },
+                            window.location.origin,
+                        ),
+                    30,
+                );
+            });
+        </script>
+        <script src="/content/injected.js" defer></script>
+        <script src="/content/ai-settings.js" defer></script>
+    </head>
+    <body>
+        <script>
+            window.addEventListener("DOMContentLoaded", () => {
+                const modal = new URLSearchParams(location.search).get("modal");
+                document.body.appendChild(
+                    document.createElement(
+                        modal === "import"
+                            ? "github-import-modal"
+                            : "ai-settings-modal",
+                    ),
+                );
+            });
+        </script>
+    </body>
+</html>
