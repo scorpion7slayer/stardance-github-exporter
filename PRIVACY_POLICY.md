@@ -1,6 +1,6 @@
 # Privacy Policy — Stardance GitHub Importer
 
-**Last updated:** July 13, 2026
+**Last updated:** August 12, 2026
 
 This Privacy Policy describes how the **Stardance GitHub Importer** browser extension ("the Extension", "we", "our") handles your information. Please read it carefully.
 
@@ -8,7 +8,7 @@ This Privacy Policy describes how the **Stardance GitHub Importer** browser exte
 
 ## 1. Overview
 
-Stardance GitHub Importer is a browser extension that helps users import GitHub repositories into [Stardance](https://stardance.hackclub.com), a Hack Club program. The Extension is designed with privacy in mind: **configuration and credentials are stored locally on your device and are never collected, transmitted, or sold by us.** Data is sent only to services you explicitly use, as described below.
+Stardance GitHub Importer helps users import GitHub projects into [Stardance](https://stardance.hackclub.com), a Hack Club program. The Extension is designed with privacy in mind: **all extension data is stored locally on your device and is never collected, transmitted, or sold by us.**
 
 ---
 
@@ -20,12 +20,12 @@ The Extension accesses certain data solely to provide its functionality. The tab
 |---|---|---|
 | **GitHub username** | Display your identity inside the Extension's UI | Local browser storage |
 | **GitHub OAuth token or Personal Access Token** | Authenticate requests to the GitHub API to fetch your public repositories | Local browser storage |
-| **Public GitHub repository list** (names, languages, star counts, URLs, descriptions) | Populate the repository browser and prepare Stardance project fields | Kept in memory for the current page session |
-| **Repository README metadata** | Verify and fill a public raw README URL when one exists | Fetched on demand, not persistently stored |
+| **Public GitHub repository list** (names, languages, star counts, URLs, descriptions) | Populate the repository browser and auto-fill the Stardance project form | Local browser storage (temporary session cache) |
+| **Repository README content** | Auto-fill the Stardance project form with a link to the README | Fetched on demand, not persistently stored |
 | **Commit history & co-authorship metadata** | Optionally detect AI-generated contributions (Copilot commits, co-authored-by markers) | Not stored; processed in-memory only |
-| **AI provider API keys** (OpenAI, Anthropic, OpenRouter) | Authenticate requests to the AI provider selected by the user for description generation | Local browser storage |
+| **AI provider API keys** (OpenAI, Anthropic, OpenRouter, Hack Club AI, OpenCode) | Authenticate requests to the AI provider selected by the user for description generation | Local browser storage |
+| **OpenAI account tokens** | Authenticate Codex requests when the user chooses ChatGPT sign-in instead of an API key | Local browser storage |
 | **Ollama connection settings** (localhost URL) | Connect to a locally running Ollama instance for AI generation | Local browser storage |
-| **GitHub token used with GitHub Models** | Authenticate optional catalog and inference requests to GitHub Models | The existing GitHub token remains in local browser storage |
 
 > **Important:** The Extension only accesses the data listed above. It does **not** access private repositories, private user profile data, passwords, browsing history, or any other personal information.
 
@@ -49,17 +49,18 @@ The Extension communicates **directly** between your browser and the following t
 | Service | Data Sent | When |
 |---|---|---|
 | **GitHub API** (`api.github.com`, `github.com`, `raw.githubusercontent.com`) | OAuth requests, API queries for public repo data, commit data, README content | When you authenticate or browse repositories |
-| **GitHub Models** (`models.github.ai`) | The generation prompt, selected model, and GitHub token | Only when you load GitHub Models, test the connection, or generate AI text with this provider |
-| **Stardance** (`stardance.hackclub.com`) | Project details you choose to create or save | When you import or update a project |
-| **OpenAI API** (`api.openai.com`) | Repository description text for AI generation | Only if you enable the OpenAI AI feature |
+| **Stardance** (`stardance.hackclub.com`) | Form data you have reviewed and chosen to submit | When you import a project |
+| **OpenAI** (`auth.openai.com`, `chatgpt.com`, `api.openai.com`) | Authentication requests and repository description text for AI generation | Only if you connect ChatGPT or enable the OpenAI AI feature |
 | **Anthropic API** (`api.anthropic.com`) | Repository description text for AI generation | Only if you enable the Claude AI feature |
 | **OpenRouter API** (`openrouter.ai`) | Repository description text for AI generation | Only if you enable the OpenRouter AI feature |
+| **Hack Club AI** (`ai.hackclub.com`) | Model catalog requests and repository description text for AI generation | Only if you select Hack Club AI |
+| **OpenCode** (`opencode.ai`) | Model catalog requests and repository description text for AI generation | Only if you select the OpenCode provider and choose its Zen or Go plan |
 | **Ollama** (`localhost` / `127.0.0.1`) | Repository description text for AI generation | Only if you configure and enable Ollama; data stays on your machine |
 
 We do **not** control the privacy practices of these third-party services. We encourage you to review their respective privacy policies:
 
 - [GitHub Privacy Statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement)
-- [Hack Club Privacy Policy](https://hackclub.com/privacy/)
+- [Stardance / Hack Club Privacy Policy](https://hackclub.com/privacy/)
 - [OpenAI Privacy Policy](https://openai.com/policies/privacy-policy)
 - [Anthropic Privacy Policy](https://www.anthropic.com/privacy)
 - [OpenRouter Privacy Policy](https://openrouter.ai/privacy)
@@ -72,7 +73,7 @@ We explicitly do **not** collect, store on external servers, or share:
 
 - Your personal identity, name, or email address
 - Private GitHub repository data
-- Browsing history or activity outside Stardance project creation and editing pages
+- Browsing history or activity outside of supported `stardance.hackclub.com/projects/` pages
 - Analytics, telemetry, or crash reports
 - Any data for advertising or profiling purposes
 
@@ -88,13 +89,15 @@ The Extension requests the following browser permissions:
 | `declarativeNetRequest` | Remove `Origin` request headers for local Ollama connections (CORS workaround); no content is read or modified |
 | Host permission: `https://api.github.com/*` | Query the GitHub REST API for public repositories |
 | Host permission: `https://github.com/*` | Perform the GitHub OAuth Device Flow |
-| Host permission: `https://stardance.hackclub.com/*` | Add import controls and prepare the current Stardance project form |
+| Host permission: `https://stardance.hackclub.com/*` | Inject GitHub import tools and auto-fill the project form |
 | Host permission: `https://raw.githubusercontent.com/*` | Fetch raw README file content |
-| Host permission: `https://models.github.ai/*` | Query the GitHub Models catalog and inference endpoints for optional AI generation |
 | Host permission: `http://localhost/*`, `http://127.0.0.1/*` | Connect to a locally running Ollama instance |
+| Host permission: `https://auth.openai.com/*`, `https://chatgpt.com/*` | Sign in to OpenAI and use Codex with the connected ChatGPT account |
 | Host permission: `https://api.openai.com/*` | Send prompts to OpenAI for AI description generation |
 | Host permission: `https://api.anthropic.com/*` | Send prompts to Anthropic for AI description generation |
 | Host permission: `https://openrouter.ai/*` | Send prompts to OpenRouter for AI description generation |
+| Host permission: `https://ai.hackclub.com/*` | Discover and use Hack Club AI models |
+| Host permission: `https://opencode.ai/*` | Discover and use OpenCode models through the selected Zen or Go plan |
 
 ---
 

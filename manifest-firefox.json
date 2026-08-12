@@ -38,12 +38,15 @@
         "https://github.com/*",
         "https://stardance.hackclub.com/*",
         "https://raw.githubusercontent.com/*",
-        "https://models.github.ai/*",
         "http://localhost/*",
         "http://127.0.0.1/*",
+        "https://auth.openai.com/*",
+        "https://chatgpt.com/*",
         "https://api.openai.com/*",
         "https://api.anthropic.com/*",
-        "https://openrouter.ai/*"
+        "https://openrouter.ai/*",
+        "https://opencode.ai/*",
+        "https://ai.hackclub.com/*"
     ],
     "icons": {
         "128": "icons/icon128.png",
@@ -54,11 +57,11 @@
     "manifest_version": 3,
     "name": "__MSG_extensionName__",
     "permissions": ["storage", "declarativeNetRequest"],
-    "version": "3.1.1",
+    "version": "3.2.0",
     "web_accessible_resources": [
         {
             "matches": ["https://stardance.hackclub.com/*"],
-            "resources": ["content/injected.js"]
+            "resources": ["content/injected.js", "content/ai-settings.js"]
         }
     ]
 }

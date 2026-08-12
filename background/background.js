@@ -19,6 +19,25 @@ async function setDeviceFlowState(state) {
     return chrome.storage.session.set({ deviceFlowState: state });
 }
 
+const OPENAI_OAUTH_CLIENT_ID = "app_EMoamEEZ73f0CkXaXp7hrann";
+const OPENAI_AUTH_STORAGE_KEY = "openaiCodexAuth";
+const OPENAI_AUTH_BASE_URL = "https://auth.openai.com";
+const OPENAI_CODEX_API_BASE = "https://chatgpt.com/backend-api/codex";
+const OPENAI_CODEX_CLIENT_VERSION = "0.146.0";
+
+async function getOpenAIDeviceFlowState() {
+    const { openAIDeviceFlowState = null } =
+        await chrome.storage.session.get("openAIDeviceFlowState");
+    return openAIDeviceFlowState;
+}
+
+async function setOpenAIDeviceFlowState(state) {
+    if (state === null) {
+        return chrome.storage.session.remove("openAIDeviceFlowState");
+    }
+    return chrome.storage.session.set({ openAIDeviceFlowState: state });
+}
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message.type === "AI_GENERATE_DESCRIPTION") {
         handleAIGeneration(message)
@@ -49,6 +68,34 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             .catch((e) =>
                 sendResponse({ declaration: null, error: e.message }),
             );
+        return true;
+    }
+
+    if (message.type === "OPENAI_AUTH_STATUS") {
+        getOpenAIAuthStatus()
+            .then(sendResponse)
+            .catch((e) => sendResponse({ connected: false, error: e.message }));
+        return true;
+    }
+
+    if (message.type === "OPENAI_AUTH_START") {
+        startOpenAIDeviceFlow()
+            .then(sendResponse)
+            .catch((e) => sendResponse({ error: e.message }));
+        return true;
+    }
+
+    if (message.type === "OPENAI_AUTH_POLL") {
+        pollOpenAIDeviceFlow()
+            .then(sendResponse)
+            .catch((e) => sendResponse({ error: e.message }));
+        return true;
+    }
+
+    if (message.type === "OPENAI_AUTH_LOGOUT") {
+        clearOpenAIAuth()
+            .then(() => sendResponse({ success: true }))
+            .catch((e) => sendResponse({ success: false, error: e.message }));
         return true;
     }
 
@@ -181,6 +228,192 @@ async function pollForToken(clientId) {
     };
 }
 
+// ─── OpenAI / Codex device authentication ───────────────────────────────────
+
+function decodeJwtPayload(token) {
+    try {
+        const payload = token.split(".")[1];
+        const normalized = payload.replace(/-/g, "+").replace(/_/g, "/");
+        const padded = normalized.padEnd(
+            normalized.length + ((4 - (normalized.length % 4)) % 4),
+            "=",
+        );
+        return JSON.parse(atob(padded));
+    } catch (_) {
+        return {};
+    }
+}
+
+function getChatGPTAccountId(idToken) {
+    const claims = decodeJwtPayload(idToken || "");
+    return (
+        claims.chatgpt_account_id ||
+        claims["https://api.openai.com/auth"]?.chatgpt_account_id ||
+        null
+    );
+}
+
+async function readOpenAIAuth() {
+    const stored = await chrome.storage.local.get(OPENAI_AUTH_STORAGE_KEY);
+    return stored[OPENAI_AUTH_STORAGE_KEY] || null;
+}
+
+async function writeOpenAIAuth(auth) {
+    return chrome.storage.local.set({ [OPENAI_AUTH_STORAGE_KEY]: auth });
+}
+
+async function clearOpenAIAuth() {
+    await Promise.all([
+        chrome.storage.local.remove(OPENAI_AUTH_STORAGE_KEY),
+        setOpenAIDeviceFlowState(null),
+    ]);
+}
+
+async function startOpenAIDeviceFlow() {
+    const resp = await fetch(
+        `${OPENAI_AUTH_BASE_URL}/api/accounts/deviceauth/usercode`,
+        {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ client_id: OPENAI_OAUTH_CLIENT_ID }),
+        },
+    );
+    if (!resp.ok) {
+        throw new Error(
+            resp.status === 404
+                ? "ChatGPT device login is unavailable for this account."
+                : `OpenAI sign-in failed (${resp.status}).`,
+        );
+    }
+
+    const data = await resp.json();
+    const interval = Math.max(Number.parseInt(data.interval, 10) || 5, 3);
+    await setOpenAIDeviceFlowState({
+        deviceAuthId: data.device_auth_id,
+        userCode: data.user_code || data.usercode,
+        interval,
+        expiresAt: Date.now() + 15 * 60 * 1000,
+    });
+    return {
+        userCode: data.user_code || data.usercode,
+        verificationUri: `${OPENAI_AUTH_BASE_URL}/codex/device`,
+        expiresIn: 15 * 60,
+        interval,
+    };
+}
+
+async function exchangeOpenAICode(codeData) {
+    const body = new URLSearchParams({
+        grant_type: "authorization_code",
+        code: codeData.authorization_code,
+        redirect_uri: `${OPENAI_AUTH_BASE_URL}/deviceauth/callback`,
+        client_id: OPENAI_OAUTH_CLIENT_ID,
+        code_verifier: codeData.code_verifier,
+    });
+    const resp = await fetch(`${OPENAI_AUTH_BASE_URL}/oauth/token`, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: body.toString(),
+    });
+    if (!resp.ok) {
+        const data = await resp.json().catch(() => ({}));
+        throw new Error(
+            data.error_description ||
+                data.error?.message ||
+                `OpenAI token exchange failed (${resp.status}).`,
+        );
+    }
+    const tokens = await resp.json();
+    const auth = {
+        accessToken: tokens.access_token,
+        refreshToken: tokens.refresh_token,
+        idToken: tokens.id_token,
+        accountId: getChatGPTAccountId(tokens.id_token),
+        expiresAt: Date.now() + (tokens.expires_in || 3600) * 1000,
+    };
+    await writeOpenAIAuth(auth);
+    return auth;
+}
+
+async function pollOpenAIDeviceFlow() {
+    const state = await getOpenAIDeviceFlowState();
+    if (!state) throw new Error("No OpenAI sign-in is in progress.");
+    if (Date.now() > state.expiresAt) {
+        await setOpenAIDeviceFlowState(null);
+        throw new Error("The OpenAI sign-in code expired. Start again.");
+    }
+
+    const resp = await fetch(
+        `${OPENAI_AUTH_BASE_URL}/api/accounts/deviceauth/token`,
+        {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                device_auth_id: state.deviceAuthId,
+                user_code: state.userCode,
+            }),
+        },
+    );
+    if (resp.status === 403 || resp.status === 404) {
+        return { pending: true, interval: state.interval };
+    }
+    if (!resp.ok) {
+        throw new Error(`OpenAI sign-in failed (${resp.status}).`);
+    }
+
+    const codeData = await resp.json();
+    await exchangeOpenAICode(codeData);
+    await setOpenAIDeviceFlowState(null);
+    return { connected: true };
+}
+
+async function refreshOpenAIAuth(auth) {
+    if (!auth?.refreshToken) {
+        throw new Error("Your ChatGPT session expired. Sign in again.");
+    }
+    const body = new URLSearchParams({
+        grant_type: "refresh_token",
+        refresh_token: auth.refreshToken,
+        client_id: OPENAI_OAUTH_CLIENT_ID,
+    });
+    const resp = await fetch(`${OPENAI_AUTH_BASE_URL}/oauth/token`, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: body.toString(),
+    });
+    if (!resp.ok) {
+        await clearOpenAIAuth();
+        throw new Error("Your ChatGPT session expired. Sign in again.");
+    }
+    const tokens = await resp.json();
+    const refreshed = {
+        accessToken: tokens.access_token,
+        refreshToken: tokens.refresh_token || auth.refreshToken,
+        idToken: tokens.id_token || auth.idToken,
+        accountId:
+            getChatGPTAccountId(tokens.id_token) || auth.accountId || null,
+        expiresAt: Date.now() + (tokens.expires_in || 3600) * 1000,
+    };
+    await writeOpenAIAuth(refreshed);
+    return refreshed;
+}
+
+async function getValidOpenAIAuth() {
+    const auth = await readOpenAIAuth();
+    if (!auth?.accessToken) return null;
+    if ((auth.expiresAt || 0) > Date.now() + 60_000) return auth;
+    return refreshOpenAIAuth(auth);
+}
+
+async function getOpenAIAuthStatus() {
+    try {
+        const auth = await getValidOpenAIAuth();
+        return { connected: Boolean(auth) };
+    } catch (e) {
+        return { connected: false, error: e.message };
+    }
+}
+
 // ─── AI Declaration Generation ──────────────────────────────────────────────
 
 async function handleAIDeclarationGeneration({
@@ -250,434 +483,566 @@ ${readmeContent ? `\nREADME excerpt:\n${readmeContent}` : ""}`;
     return rules[preset] || rules.normal;
 }
 
-async function callProvider(settings, prompt, githubToken) {
-    const { provider, apiKey, model, ollamaUrl } = settings;
+async function readApiError(resp, label) {
+    const raw = await resp.text().catch(() => "");
+    let data = {};
+    try {
+        data = raw ? JSON.parse(raw) : {};
+    } catch (_) {}
+    return (
+        (typeof data.error === "string" ? data.error : data.error?.message) ||
+        data.error_description ||
+        data.message ||
+        raw.trim() ||
+        `${label} request failed (${resp.status}).`
+    );
+}
 
-    switch (provider) {
-        case "copilot": {
-            return callGitHubModels(model, prompt, githubToken);
+function requireApiKey(apiKey, label) {
+    if (!apiKey) throw new Error(`${label} API key required.`);
+    return apiKey;
+}
+
+function extractResponsesText(data) {
+    if (typeof data?.output_text === "string" && data.output_text.trim()) {
+        return data.output_text.trim();
+    }
+    const text = (data?.output || [])
+        .flatMap((item) => item?.content || [])
+        .filter((item) => item?.type === "output_text" || item?.type === "text")
+        .map((item) => item?.text || "")
+        .join("")
+        .trim();
+    if (!text) throw new Error("The model returned an empty response.");
+    return text;
+}
+
+async function readResponsesBody(resp) {
+    const contentType = resp.headers.get("content-type") || "";
+    if (contentType.includes("application/json")) {
+        return extractResponsesText(await resp.json());
+    }
+
+    const body = await resp.text();
+    const deltas = [];
+    let completed = null;
+    for (const line of body.split(/\r?\n/)) {
+        if (!line.startsWith("data:")) continue;
+        const raw = line.slice(5).trim();
+        if (!raw || raw === "[DONE]") continue;
+        try {
+            const event = JSON.parse(raw);
+            if (event.type === "response.output_text.delta" && event.delta) {
+                deltas.push(event.delta);
+            }
+            if (event.type === "response.completed") {
+                completed = event.response;
+            }
+            if (event.type === "error") {
+                throw new Error(event.error?.message || "The request failed.");
+            }
+        } catch (e) {
+            if (e instanceof SyntaxError) continue;
+            throw e;
         }
+    }
+    const text = deltas.join("").trim();
+    if (text) return text;
+    if (completed) return extractResponsesText(completed);
+    throw new Error("The model returned an empty response.");
+}
 
+async function callChatCompletions(url, headers, model, prompt, label) {
+    const resp = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...headers },
+        body: JSON.stringify({
+            model,
+            messages: [{ role: "user", content: prompt }],
+            max_tokens: 500,
+            stream: false,
+        }),
+    });
+    if (!resp.ok) throw new Error(await readApiError(resp, label));
+    const data = await resp.json();
+    const text = data?.choices?.[0]?.message?.content;
+    if (typeof text !== "string" || !text.trim()) {
+        throw new Error(`${label} returned an empty response.`);
+    }
+    return text.trim();
+}
+
+async function callResponses(url, headers, model, prompt, label, stream = false) {
+    const resp = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...headers },
+        body: JSON.stringify({
+            model,
+            input: [{ role: "user", content: prompt }],
+            max_output_tokens: 500,
+            store: false,
+            stream,
+        }),
+    });
+    if (!resp.ok) throw new Error(await readApiError(resp, label));
+    return readResponsesBody(resp);
+}
+
+async function callMessages(url, headers, model, prompt, label) {
+    const resp = await fetch(url, {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            "anthropic-version": "2023-06-01",
+            ...headers,
+        },
+        body: JSON.stringify({
+            model,
+            max_tokens: 500,
+            messages: [{ role: "user", content: prompt }],
+        }),
+    });
+    if (!resp.ok) throw new Error(await readApiError(resp, label));
+    const data = await resp.json();
+    const text = (data?.content || [])
+        .filter((item) => item?.type === "text")
+        .map((item) => item.text || "")
+        .join("")
+        .trim();
+    if (!text) throw new Error(`${label} returned an empty response.`);
+    return text;
+}
+
+async function callGemini(url, apiKey, model, prompt, label) {
+    const resp = await fetch(`${url}/models/${encodeURIComponent(model)}:generateContent`, {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${apiKey}`,
+            "x-goog-api-key": apiKey,
+        },
+        body: JSON.stringify({
+            contents: [{ role: "user", parts: [{ text: prompt }] }],
+            generationConfig: { maxOutputTokens: 500 },
+        }),
+    });
+    if (!resp.ok) throw new Error(await readApiError(resp, label));
+    const data = await resp.json();
+    const text = (data?.candidates?.[0]?.content?.parts || [])
+        .map((part) => part?.text || "")
+        .join("")
+        .trim();
+    if (!text) throw new Error(`${label} returned an empty response.`);
+    return text;
+}
+
+function getOpenCodePlan(settings) {
+    return settings.provider === "opencode-go" || settings.openCodePlan === "go"
+        ? "go"
+        : "zen";
+}
+
+function getOpenCodeRoute(settings, model) {
+    const go = getOpenCodePlan(settings) === "go";
+    if (!go && /^gemini-/i.test(model)) return "gemini";
+    if (/^gpt-/i.test(model) || (!go && /^grok/i.test(model))) {
+        return "responses";
+    }
+    if (/^(claude-|qwen)/i.test(model) || (go && /^minimax/i.test(model))) {
+        return "messages";
+    }
+    return "chat";
+}
+
+async function callOpenCode(settings, prompt) {
+    const go = getOpenCodePlan(settings) === "go";
+    const label = go ? "OpenCode Go" : "OpenCode Zen";
+    const apiKey = requireApiKey(settings.apiKey, label);
+    const model = settings.model || (go ? "deepseek-v4-flash" : "mimo-v2.5-free");
+    const baseUrl = `https://opencode.ai/zen${go ? "/go" : ""}/v1`;
+    const bearerHeaders = { Authorization: `Bearer ${apiKey}` };
+    const route = getOpenCodeRoute(settings, model);
+
+    if (route === "gemini") {
+        return callGemini(baseUrl, apiKey, model, prompt, label);
+    }
+    if (route === "messages") {
+        return callMessages(
+            `${baseUrl}/messages`,
+            { ...bearerHeaders, "x-api-key": apiKey },
+            model,
+            prompt,
+            label,
+        );
+    }
+    if (route === "responses") {
+        return callResponses(
+            `${baseUrl}/responses`,
+            bearerHeaders,
+            model,
+            prompt,
+            label,
+        );
+    }
+    return callChatCompletions(
+        `${baseUrl}/chat/completions`,
+        bearerHeaders,
+        model,
+        prompt,
+        label,
+    );
+}
+
+function normalizeOllamaBaseUrl(value) {
+    const fallback = "http://localhost:11434";
+    const candidate = String(value || fallback).trim() || fallback;
+    let parsed;
+    try {
+        parsed = new URL(candidate);
+    } catch (_) {
+        throw new Error("Enter a valid Ollama server URL, such as http://localhost:11434.");
+    }
+    if (!/^https?:$/.test(parsed.protocol)) {
+        throw new Error("Ollama server URL must use http:// or https://.");
+    }
+    parsed.search = "";
+    parsed.hash = "";
+    parsed.pathname = parsed.pathname
+        .replace(/\/(?:api\/(?:chat|tags|generate|version)|v1\/chat\/completions)\/?$/i, "")
+        .replace(/\/(?:api|v1)\/?$/i, "")
+        .replace(/\/+$/, "");
+    return parsed.toString().replace(/\/+$/, "");
+}
+
+async function fetchOllamaModels(ollamaUrl) {
+    const baseUrl = normalizeOllamaBaseUrl(ollamaUrl);
+    let resp;
+    try {
+        resp = await fetch(`${baseUrl}/api/tags`);
+    } catch (_) {
+        throw new Error(`Cannot reach Ollama at ${baseUrl}. Make sure Ollama is running.`);
+    }
+    if (resp.status === 403 || resp.status === 405) {
+        throw new Error(`Ollama CORS error (${resp.status}). Run: OLLAMA_ORIGINS=chrome-extension://* ollama serve`);
+    }
+    if (resp.status === 404) {
+        throw new Error(`Ollama API was not found at ${baseUrl}/api/tags. Enter the server root URL, for example http://localhost:11434.`);
+    }
+    if (!resp.ok) throw new Error(await readApiError(resp, "Ollama"));
+    const data = await resp.json();
+    const models = (data.models || [])
+        .filter(
+            (item) =>
+                (item?.name || item?.model) &&
+                !/embed/i.test(item.name || item.model) &&
+                (!Array.isArray(item.capabilities) ||
+                    item.capabilities.includes("completion")),
+        )
+        .map((item) => ({
+            id: item.name || item.model,
+            name: item.name || item.model,
+            free: true,
+            size: item.size,
+        }));
+    return { baseUrl, models: sortModels(models) };
+}
+
+function getCodexHeaders(auth) {
+    return {
+        Authorization: `Bearer ${auth.accessToken}`,
+        ...(auth.accountId
+            ? { "ChatGPT-Account-ID": auth.accountId }
+            : {}),
+        originator: "stardance-github-importer",
+        version: OPENAI_CODEX_CLIENT_VERSION,
+    };
+}
+
+async function callOpenAICodex(model, prompt, retry = true) {
+    const auth = await getValidOpenAIAuth();
+    if (!auth) throw new Error("Sign in with ChatGPT before using OpenAI.");
+    const resp = await fetch(`${OPENAI_CODEX_API_BASE}/responses`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...getCodexHeaders(auth) },
+        body: JSON.stringify({
+            model: model || "gpt-5.6-terra",
+            instructions:
+                "Write concise, factual portfolio copy. Return only the requested text.",
+            input: [
+                {
+                    type: "message",
+                    role: "user",
+                    content: [{ type: "input_text", text: prompt }],
+                },
+            ],
+            tools: [],
+            tool_choice: "auto",
+            parallel_tool_calls: false,
+            reasoning: null,
+            store: false,
+            stream: true,
+            include: [],
+        }),
+    });
+    if (resp.status === 401 && retry) {
+        await refreshOpenAIAuth(auth);
+        return callOpenAICodex(model, prompt, false);
+    }
+    if (!resp.ok) throw new Error(await readApiError(resp, "OpenAI Codex"));
+    return readResponsesBody(resp);
+}
+
+async function callProvider(settings, prompt) {
+    const { provider, apiKey, model, ollamaUrl, openaiAuthMode } = settings;
+    switch (provider) {
         case "ollama": {
-            // Native Ollama /api/chat endpoint (see docs.ollama.com/api/chat)
-            const baseUrl = (ollamaUrl || "http://localhost:11434").replace(
-                /\/+$/,
-                "",
-            );
+            const { baseUrl, models } = await fetchOllamaModels(ollamaUrl);
+            if (!models.length) {
+                throw new Error("No chat-capable Ollama models are installed. Install one with: ollama pull qwen3:4b");
+            }
+            const selectedModel = model
+                ? models.find((item) => item.id === model)
+                : models[0];
+            if (!selectedModel) {
+                throw new Error(
+                    `Ollama model "${model}" is not installed. Refresh the catalog and choose an installed model.`,
+                );
+            }
             let resp;
             try {
                 resp = await fetch(`${baseUrl}/api/chat`, {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
-                        model: model || "llama3",
+                        model: selectedModel.id,
                         messages: [{ role: "user", content: prompt }],
                         stream: false,
+                        think: false,
                     }),
                 });
-            } catch (e) {
-                throw new Error(
-                    `Cannot reach Ollama at ${baseUrl}. Make sure Ollama is running.`,
-                );
+            } catch (_) {
+                throw new Error(`Cannot reach Ollama at ${baseUrl}. Make sure Ollama is running.`);
             }
             if (resp.status === 403 || resp.status === 405) {
-                throw new Error(
-                    `Ollama CORS error (${resp.status}). Run: OLLAMA_ORIGINS=chrome-extension://* ollama serve`,
-                );
+                throw new Error(`Ollama CORS error (${resp.status}). Run: OLLAMA_ORIGINS=chrome-extension://* ollama serve`);
             }
-            if (!resp.ok) {
-                throw new Error(
-                    `Ollama: ${resp.status}. Is Ollama running on ${baseUrl}?`,
-                );
-            }
+            if (!resp.ok) throw new Error(await readApiError(resp, "Ollama"));
             const data = await resp.json();
-            return (data.message?.content || "").trim();
+            const text = data?.message?.content;
+            if (typeof text !== "string" || !text.trim()) {
+                throw new Error("Ollama returned an empty response.");
+            }
+            return text.trim();
         }
-
-        case "chatgpt": {
-            const resp = await fetch(
-                "https://api.openai.com/v1/chat/completions",
-                {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                        Authorization: `Bearer ${apiKey}`,
-                    },
-                    body: JSON.stringify({
-                        model: model || "gpt-5-mini",
-                        messages: [{ role: "user", content: prompt }],
-                        max_completion_tokens: 500,
-                        temperature: 0.7,
-                    }),
-                },
+        case "openai":
+            if (openaiAuthMode !== "apiKey") return callOpenAICodex(model, prompt);
+            return callResponses(
+                "https://api.openai.com/v1/responses",
+                { Authorization: `Bearer ${requireApiKey(apiKey, "OpenAI")}` },
+                model || "gpt-5-mini",
+                prompt,
+                "OpenAI",
             );
-            if (!resp.ok) {
-                const err = await resp.json().catch(() => ({}));
-                throw new Error(
-                    err.error?.message || `OpenAI error: ${resp.status}`,
-                );
-            }
-            const data = await resp.json();
-            return data.choices[0].message.content.trim();
-        }
-
-        case "anthropic": {
-            const resp = await fetch("https://api.anthropic.com/v1/messages", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    "x-api-key": apiKey,
-                    "anthropic-version": "2023-06-01",
+        case "anthropic":
+            return callMessages(
+                "https://api.anthropic.com/v1/messages",
+                {
+                    "x-api-key": requireApiKey(apiKey, "Anthropic"),
                     "anthropic-dangerous-direct-browser-access": "true",
                 },
-                body: JSON.stringify({
-                    model: model || "claude-sonnet-4-5-20250929",
-                    max_tokens: 500,
-                    messages: [{ role: "user", content: prompt }],
-                }),
-            });
-            if (!resp.ok) {
-                const err = await resp.json().catch(() => ({}));
-                throw new Error(
-                    err.error?.message || `Anthropic error: ${resp.status}`,
-                );
-            }
-            const data = await resp.json();
-            return data.content[0].text.trim();
-        }
-
-        case "openrouter": {
-            const resp = await fetch(
+                model || "claude-haiku-4-5-20251001",
+                prompt,
+                "Anthropic",
+            );
+        case "openrouter":
+            return callChatCompletions(
                 "https://openrouter.ai/api/v1/chat/completions",
                 {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                        Authorization: `Bearer ${apiKey}`,
-                        "HTTP-Referer": "https://stardance.hackclub.com",
-                        "X-Title": "Stardance GitHub Importer",
-                    },
-                    body: JSON.stringify({
-                        model: model || "meta-llama/llama-3-8b-instruct:free",
-                        messages: [{ role: "user", content: prompt }],
-                        max_completion_tokens: 500,
-                        temperature: 0.7,
-                    }),
+                    Authorization: `Bearer ${requireApiKey(apiKey, "OpenRouter")}`,
+                    "HTTP-Referer": "https://stardance.hackclub.com",
+                    "X-Title": "Stardance GitHub Importer",
                 },
+                model || "openrouter/free",
+                prompt,
+                "OpenRouter",
             );
-            if (!resp.ok) {
-                const err = await resp.json().catch(() => ({}));
-                throw new Error(
-                    err.error?.message || `OpenRouter error: ${resp.status}`,
-                );
-            }
-            const data = await resp.json();
-            return data.choices[0].message.content.trim();
-        }
-
+        case "hackclub":
+            return callChatCompletions(
+                "https://ai.hackclub.com/proxy/v1/chat/completions",
+                { Authorization: `Bearer ${requireApiKey(apiKey, "Hack Club AI")}` },
+                model || "qwen/qwen3-32b",
+                prompt,
+                "Hack Club AI",
+            );
+        case "opencode":
+        case "opencode-go":
+            return callOpenCode(settings, prompt);
         default:
             throw new Error(`Unknown AI provider: ${provider}`);
     }
 }
 
-// ─── Dynamic Model Fetching ─────────────────────────────────────────────────
+// ─── Dynamic model fetching ──────────────────────────────────────────────────
 
-const GITHUB_MODELS_API_BASE = "https://models.github.ai";
-const GITHUB_MODELS_API_VERSION = "2026-03-10";
-const GITHUB_AUTO_MODEL = {
-    id: "auto",
-    name: "Auto (Student / Free compatible)",
-    automatic: true,
-    recommended: true,
-};
-const GITHUB_MODELS_FALLBACK = [
-    GITHUB_AUTO_MODEL,
-    { id: "openai/gpt-4.1", name: "OpenAI GPT-4.1" },
-];
-const GITHUB_AUTO_MODEL_PREFERENCES = [
-    "openai/gpt-4.1-mini",
-    "openai/gpt-5-mini",
-    "openai/gpt-4.1",
-    "openai/gpt-4o-mini",
-];
-
-function getGitHubModelsHeaders(githubToken, includeContentType = false) {
-    return {
-        Accept: "application/vnd.github+json",
-        Authorization: `Bearer ${githubToken}`,
-        "X-GitHub-Api-Version": GITHUB_MODELS_API_VERSION,
-        ...(includeContentType ? { "Content-Type": "application/json" } : {}),
-    };
-}
-
-function readGitHubError(data) {
-    return data?.error?.message || data?.message || data?.error_description || "";
-}
-
-function normalizeGitHubCatalog(data) {
-    const models = Array.isArray(data)
-        ? data
-        : Array.isArray(data?.data)
-          ? data.data
-          : [];
-
-    return models.filter((model) => {
-        if (!model || typeof model.id !== "string") return false;
-        if (/embed/i.test(model.id) || model.tags?.includes("embeddings")) {
-            return false;
-        }
-        const outputs = model.supported_output_modalities;
-        return !Array.isArray(outputs) || outputs.includes("text");
-    });
-}
-
-function rankGitHubModels(models) {
-    const preference = new Map(
-        GITHUB_AUTO_MODEL_PREFERENCES.map((id, index) => [id, index]),
-    );
-    const tierRank = { high: 0, low: 1 };
-
-    return [...models].sort((a, b) => {
-        const preferredA = preference.get(a.id) ?? 100;
-        const preferredB = preference.get(b.id) ?? 100;
-        if (preferredA !== preferredB) return preferredA - preferredB;
-
-        const tierA = tierRank[a.rate_limit_tier] ?? 2;
-        const tierB = tierRank[b.rate_limit_tier] ?? 2;
-        if (tierA !== tierB) return tierA - tierB;
-
-        return String(a.name || a.id).localeCompare(String(b.name || b.id));
-    });
-}
-
-async function fetchGitHubModelsCatalog(githubToken) {
-    if (!githubToken) {
-        throw new Error("Connect to GitHub before using GitHub Models.");
+function isTextModel(model) {
+    if (!model?.id || /embed|image|audio|tts|whisper|moderation/i.test(model.id)) {
+        return false;
     }
-
-    const resp = await fetch(`${GITHUB_MODELS_API_BASE}/catalog/models`, {
-        headers: getGitHubModelsHeaders(githubToken),
-    });
-    if (!resp.ok) {
-        const data = await resp.json().catch(() => ({}));
-        const detail = readGitHubError(data);
-        if (resp.status === 401) {
-            throw new Error("Your GitHub connection expired. Connect again.");
-        }
-        if (resp.status === 403) {
-            throw new Error(
-                detail ||
-                    "GitHub Models is not available for this connection. GitHub Models access is separate from Copilot.",
-            );
-        }
-        throw new Error(detail || `GitHub Models catalog: ${resp.status}.`);
-    }
-
-    const models = normalizeGitHubCatalog(await resp.json());
-    if (models.length === 0) {
-        throw new Error("GitHub returned no compatible text models.");
-    }
-    return rankGitHubModels(models);
+    const outputs = model.architecture?.output_modalities;
+    return !Array.isArray(outputs) || outputs.includes("text");
 }
 
-async function callGitHubModels(requestedModel, prompt, githubToken) {
-    if (!githubToken) {
-        throw new Error("Connect to GitHub before using GitHub Models.");
-    }
+function humanizeModelId(id) {
+    return String(id)
+        .split("/")
+        .pop()
+        .split("-")
+        .map((part) => (/^\d/.test(part) ? part : part.charAt(0).toUpperCase() + part.slice(1)))
+        .join(" ");
+}
 
-    const legacyModel =
-        !requestedModel || !String(requestedModel).includes("/");
-    const auto = requestedModel === "auto" || legacyModel;
-    const candidates = auto
-        ? (await fetchGitHubModelsCatalog(githubToken)).slice(0, 4)
-        : [{ id: requestedModel }];
-
-    let lastError = null;
-    let lastStatus = null;
-    for (const candidate of candidates) {
-        const resp = await fetch(
-            `${GITHUB_MODELS_API_BASE}/inference/chat/completions`,
-            {
-                method: "POST",
-                headers: getGitHubModelsHeaders(githubToken, true),
-                body: JSON.stringify({
-                    model: candidate.id,
-                    messages: [{ role: "user", content: prompt }],
-                    max_completion_tokens: 500,
-                }),
-            },
-        );
-        if (resp.ok) {
-            const data = await resp.json();
-            const content = data?.choices?.[0]?.message?.content;
-            if (typeof content !== "string" || !content.trim()) {
-                throw new Error("GitHub Models returned an empty response.");
-            }
-            return content.trim();
-        }
-
-        const data = await resp.json().catch(() => ({}));
-        const detail = readGitHubError(data);
-        lastError = detail || `GitHub Models: ${resp.status}.`;
-        lastStatus = resp.status;
-
-        if (resp.status === 401) {
-            throw new Error("Your GitHub connection expired. Connect again.");
-        }
-        if (auto && [403, 404, 422, 429].includes(resp.status)) {
+function sortModels(models) {
+    const unique = new Map();
+    for (const model of models) {
+        const id = String(model?.id || "").trim();
+        if (!id) continue;
+        const existing = unique.get(id);
+        if (!existing) {
+            unique.set(id, { ...model, id });
             continue;
         }
-        if (resp.status === 403) {
-            throw new Error(
-                detail ||
-                    "GitHub Models denied this request. Its access and billing are separate from Copilot Student.",
-            );
-        }
-        if (resp.status === 429) {
-            throw new Error(
-                "GitHub Models rate limit reached. Wait a moment or choose another AI provider.",
-            );
-        }
-        throw new Error(lastError);
+        unique.set(id, {
+            ...existing,
+            ...model,
+            id,
+            name:
+                existing.name && existing.name !== existing.id
+                    ? existing.name
+                    : model.name || existing.name || id,
+            free: Boolean(existing.free || model.free),
+            context: Math.max(existing.context || 0, model.context || 0) || undefined,
+        });
     }
-
-    if (lastStatus === 403) {
-        throw new Error(
-            lastError ||
-                "GitHub Models denied every compatible model. Its access and billing are separate from Copilot Student.",
-        );
-    }
-    if (lastStatus === 429) {
-        throw new Error(
-            "All compatible GitHub models are currently rate limited. Wait a moment or choose another AI provider.",
-        );
-    }
-    throw new Error(
-        lastError || "No compatible GitHub model accepted the request.",
+    return [...unique.values()].sort((a, b) =>
+        a.name.localeCompare(b.name, undefined, { numeric: true }),
     );
 }
 
-async function fetchGitHubModels(githubToken) {
-    const catalog = await fetchGitHubModelsCatalog(githubToken);
-    return [
-        GITHUB_AUTO_MODEL,
-        ...catalog.slice(0, 60).map((model) => ({
-            id: model.id,
-            name: model.name || model.id,
-            rateLimitTier: model.rate_limit_tier || null,
-        })),
-    ];
+async function fetchCatalog(url, headers, label) {
+    const resp = await fetch(url, { headers });
+    if (!resp.ok) throw new Error(await readApiError(resp, label));
+    const data = await resp.json();
+    return Array.isArray(data) ? data : data.data || data.models || [];
 }
 
-async function fetchModels(settings, githubToken) {
-    const { provider, apiKey, ollamaUrl } = settings;
-
-    switch (provider) {
-        case "copilot": {
-            if (!githubToken) {
-                return {
-                    models: GITHUB_MODELS_FALLBACK,
-                    error: "Connect to GitHub to load the available models.",
-                };
-            }
-
-            try {
-                return {
-                    models: await fetchGitHubModels(githubToken),
-                    error: null,
-                };
-            } catch (e) {
-                return {
-                    models: GITHUB_MODELS_FALLBACK,
-                    error: e.message,
-                };
-            }
-        }
-
-        case "ollama": {
-            const baseUrl = (ollamaUrl || "http://localhost:11434").replace(
-                /\/+$/,
-                "",
-            );
-            let resp;
-            try {
-                resp = await fetch(`${baseUrl}/api/tags`);
-            } catch (e) {
-                throw new Error(
-                    `Cannot reach Ollama at ${baseUrl}. Make sure Ollama is running.`,
-                );
-            }
-            if (resp.status === 403 || resp.status === 405) {
-                throw new Error(
-                    `Ollama CORS error (${resp.status}). Run: OLLAMA_ORIGINS=chrome-extension://* ollama serve`,
-                );
-            }
-            if (!resp.ok)
-                throw new Error(
-                    `Ollama: ${resp.status}. Is Ollama running on ${baseUrl}?`,
-                );
-            const data = await resp.json();
-            const models = (data.models || [])
-                .filter((m) => !m.name.toLowerCase().includes("embed"))
-                .map((m) => ({
-                    id: m.name,
-                    name: m.name,
-                    free: true,
-                    size: m.size,
-                }));
-            if (models.length === 0) {
-                throw new Error(
-                    "No models found. Install one with: ollama pull llama3",
-                );
-            }
-            return { models, error: null };
-        }
-
-        case "chatgpt": {
-            if (!apiKey) throw new Error("API key required to list models");
-            const resp = await fetch("https://api.openai.com/v1/models", {
-                headers: { Authorization: `Bearer ${apiKey}` },
-            });
-            if (!resp.ok) throw new Error(`OpenAI error: ${resp.status}`);
-            const data = await resp.json();
-            const excluded =
-                /embed|dall|tts|whisper|realtime|audio|image|babbage|davinci|canary|search/i;
-            const models = data.data
-                .filter((m) => m.id.startsWith("gpt-"))
-                .filter((m) => !excluded.test(m.id))
-                .sort((a, b) => b.id.localeCompare(a.id))
-                .map((m) => ({ id: m.id, name: m.id, free: false }));
-            return { models, error: null };
-        }
-
-        case "openrouter": {
-            const headers = { "Content-Type": "application/json" };
-            if (apiKey) headers["Authorization"] = `Bearer ${apiKey}`;
-            const resp = await fetch("https://openrouter.ai/api/v1/models", {
-                headers,
-            });
-            if (!resp.ok) throw new Error(`OpenRouter error: ${resp.status}`);
-            const data = await resp.json();
-            const models = data.data
-                .filter((m) => m.id && m.name)
-                .filter(
-                    (m) =>
-                        m.pricing?.prompt === "0" &&
-                        m.pricing?.completion === "0",
-                )
-                .map((m) => ({
-                    id: m.id,
-                    name: m.name || m.id,
-                    free: true,
-                    context: m.context_length,
-                }))
-                .sort((a, b) => a.name.localeCompare(b.name));
-            return { models, error: null };
-        }
-
-        default:
-            return { models: [], error: "No model listing for this provider" };
+async function fetchCodexModels(retry = true) {
+    const auth = await getValidOpenAIAuth();
+    if (!auth) throw new Error("Sign in with ChatGPT to load Codex models.");
+    const resp = await fetch(
+        `${OPENAI_CODEX_API_BASE}/models?client_version=${encodeURIComponent(OPENAI_CODEX_CLIENT_VERSION)}`,
+        { headers: getCodexHeaders(auth) },
+    );
+    if (resp.status === 401 && retry) {
+        await refreshOpenAIAuth(auth);
+        return fetchCodexModels(false);
     }
+    if (!resp.ok) throw new Error(await readApiError(resp, "OpenAI Codex"));
+    const data = await resp.json();
+    return sortModels(
+        (data.models || data.data || [])
+            .filter((item) => item.slug || item.id)
+            .filter((item) => item.visibility !== "hide")
+            .map((item) => ({
+                id: item.slug || item.id,
+                name: item.display_name || item.name || item.slug || item.id,
+                free: false,
+            })),
+    );
+}
+
+async function fetchModels(settings) {
+    const { provider, apiKey, ollamaUrl, openaiAuthMode } = settings;
+    let models;
+    let normalizedUrl;
+    switch (provider) {
+        case "ollama": {
+            ({ baseUrl: normalizedUrl, models } =
+                await fetchOllamaModels(ollamaUrl));
+            break;
+        }
+        case "openai":
+            if (openaiAuthMode !== "apiKey") return { models: await fetchCodexModels(), error: null };
+            models = await fetchCatalog(
+                "https://api.openai.com/v1/models",
+                { Authorization: `Bearer ${requireApiKey(apiKey, "OpenAI")}` },
+                "OpenAI",
+            );
+            models = models
+                .filter((item) => item.id?.startsWith("gpt-") && isTextModel(item))
+                .map((item) => ({ id: item.id, name: item.id, free: false }));
+            break;
+        case "anthropic":
+            models = await fetchCatalog(
+                "https://api.anthropic.com/v1/models",
+                {
+                    "x-api-key": requireApiKey(apiKey, "Anthropic"),
+                    "anthropic-version": "2023-06-01",
+                    "anthropic-dangerous-direct-browser-access": "true",
+                },
+                "Anthropic",
+            );
+            models = models
+                .filter(isTextModel)
+                .map((item) => ({ id: item.id, name: item.display_name || item.id, free: false }));
+            break;
+        case "openrouter":
+            models = await fetchCatalog(
+                "https://openrouter.ai/api/v1/models",
+                apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
+                "OpenRouter",
+            );
+            models = models.filter(isTextModel).map((item) => ({
+                id: item.id,
+                name: item.name || item.id,
+                free: item.pricing?.prompt === "0" && item.pricing?.completion === "0",
+                context: item.context_length,
+            }));
+            break;
+        case "hackclub":
+            models = await fetchCatalog(
+                "https://ai.hackclub.com/proxy/v1/models",
+                {},
+                "Hack Club AI",
+            );
+            models = models.filter(isTextModel).map((item) => ({
+                id: item.id,
+                name: item.name || item.id,
+                free: item.pricing?.prompt === "0" && item.pricing?.completion === "0",
+                context: item.context_length,
+            }));
+            break;
+        case "opencode":
+        case "opencode-go": {
+            const go = getOpenCodePlan(settings) === "go";
+            models = await fetchCatalog(
+                `https://opencode.ai/zen${go ? "/go" : ""}/v1/models`,
+                apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
+                go ? "OpenCode Go" : "OpenCode Zen",
+            );
+            models = models.filter(isTextModel).map((item) => ({
+                id: item.id,
+                name: item.name || humanizeModelId(item.id),
+                free: !go && /(?:^|-)free$/i.test(item.id),
+            }));
+            break;
+        }
+        default:
+            throw new Error("This provider does not expose a model catalog.");
+    }
+
+    models = sortModels(models);
+    if (models.length === 0) throw new Error("No compatible text models were found.");
+    return { models, error: null, ...(normalizedUrl ? { normalizedUrl } : {}) };
 }
 
 // ─── Test Connection ────────────────────────────────────────────────────────

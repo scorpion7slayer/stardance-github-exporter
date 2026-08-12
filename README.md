@@ -23,11 +23,18 @@ It imports the repository name, URL, homepage or demo link, README link, descrip
 
 ## Optional AI tools
 
-The extension can draft a project description or an AI-use declaration. You may choose GitHub Models, Ollama, OpenAI, Anthropic, or OpenRouter in the extension settings.
+The extension can draft a project description or an AI-use declaration. You may choose:
+
+- Hack Club AI
+- OpenCode, with Zen pay-as-you-go and Go subscription plans in one provider
+- Ollama, running locally
+- OpenAI, using ChatGPT/Codex sign-in or an API key
+- Anthropic
+- OpenRouter
 
 It can also look for possible AI-use signals in public repository metadata, commits, README content, and configuration files. This is a prompt to review the declaration field, not a reliable determination of how a project was made. You remain responsible for checking generated text and for submitting an accurate declaration.
 
-AI settings and API keys, where required, are stored in the browser's extension storage. Requests are sent directly from your browser to the provider you choose.
+Model lists are discovered from each provider's live catalog. AI settings, account tokens, and API keys, where required, are stored in the browser's extension storage. Requests are sent directly from your browser to the provider you choose.
 
 ## Privacy and permissions
 

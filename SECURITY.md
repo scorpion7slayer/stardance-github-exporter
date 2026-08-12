@@ -6,13 +6,13 @@ Only the latest published version of the **Stardance GitHub Importer** browser e
 
 | Version         | Supported              |
 | --------------- | ---------------------- |
-| 2.5.x (latest)  | ✅ Yes                 |
-| 2.0.x           | ⚠️ Critical fixes only |
-| < 2.0.0         | ❌ No                  |
+| 3.2.x (latest)  | ✅ Yes                 |
+| 3.1.x           | ⚠️ Critical fixes only |
+| < 3.1.0         | ❌ No                  |
 
 ## Reporting a Vulnerability
 
-We take the security of Stardance GitHub Importer seriously. Since this extension handles **GitHub tokens**, **AI API keys**, and communicates with third-party AI services, responsible disclosure is especially important.
+We take the security of the Stardance GitHub Importer seriously. Since this extension handles **GitHub tokens**, **OpenAI account tokens**, **AI API keys**, and communicates with third-party AI services, responsible disclosure is especially important.
 
 ### How to Report
 
@@ -42,7 +42,7 @@ Please provide as much of the following as possible:
 The following areas are in scope for security reports:
 
 - Unsafe handling or exposure of **GitHub tokens** (OAuth Device Flow tokens or Personal Access Tokens) stored in `chrome.storage.local` / `browser.storage.local`
-- Unsafe handling or exposure of **AI provider API keys** (OpenAI, Anthropic, OpenRouter) stored in `chrome.storage.local` / `browser.storage.local`
+- Unsafe handling or exposure of **OpenAI account tokens** or **AI provider API keys** (OpenAI, Anthropic, OpenRouter, Hack Club AI, OpenCode) stored in `chrome.storage.local` / `browser.storage.local`
 - Unintended transmission of tokens or API keys to third-party services beyond those explicitly listed in `host_permissions`
 - Content Security Policy (CSP) bypasses in the extension
 - Cross-site scripting (XSS) vulnerabilities in the extension's UI (injected script or shadow DOM components)
@@ -53,7 +53,7 @@ The following areas are in scope for security reports:
 
 The following are **out of scope**:
 
-- Vulnerabilities in third-party services (Stardance, GitHub, OpenAI, Anthropic, OpenRouter, Ollama, browser vendors)
+- Vulnerabilities in third-party services (Stardance, GitHub, OpenAI, Anthropic, OpenRouter, Hack Club AI, OpenCode, Ollama, browser vendors)
 - Social engineering attacks against users
 - Issues requiring physical access to the user's device
 - Rate limiting or quota abuse on third-party AI APIs
@@ -62,20 +62,20 @@ The following are **out of scope**:
 
 ### GitHub Token
 
-- **Never share your GitHub token.** The extension stores it locally in `chrome.storage.local`; it is never sent to any server other than `api.github.com`, `github.com` (OAuth), and, when selected, `models.github.ai` (GitHub Models).
-- Use a **fine-grained Personal Access Token** with the minimum required permissions. Repository import and GitHub Models access are separate capabilities; GitHub Models requires the `models: read` permission for fine-grained tokens and GitHub App tokens.
+- **Never share your GitHub token.** The extension stores it locally in `chrome.storage.local`; it is only sent to `api.github.com` and `github.com` for GitHub features.
+- Use a **fine-grained Personal Access Token** with the minimum required scopes (`public_repo` and `read:user` are sufficient for the core features).
 - Prefer the **OAuth Device Flow** (built-in login) over manually pasting a PAT when possible.
 - **Revoke and regenerate** your token if you suspect it has been compromised at [github.com/settings/tokens](https://github.com/settings/tokens).
 
 ### AI API Keys
 
-- AI provider API keys (OpenAI, Anthropic, OpenRouter) are stored locally in `chrome.storage.local` and are only transmitted directly to the respective provider's official API endpoint.
+- OpenAI account tokens and AI provider API keys are stored locally in `chrome.storage.local`. They are only transmitted to the official endpoint for the provider selected by the user.
 - Use API keys with the **minimum required permissions** and set usage limits or spending caps where your provider allows it.
 - **Revoke and regenerate** your AI API key if you suspect it has been compromised.
 
 ### General
 
-- Always install the extension from the official [Chrome Web Store](https://chromewebstore.google.com/detail/ohkkaaibkhikfeemhpfpdhbpopjngaia) or [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/stardance-github-importer/) page.
+- Always install the extension from the official [Chrome Web Store](https://chromewebstore.google.com/detail/ohkkaaibkhikfeemhpfpdhbpopjngaia) or [Firefox Add-ons](https://addons.mozilla.org/fr/firefox/addon/flavortown-github-exporter/) page.
 - Keep your browser up to date to benefit from the latest extension sandboxing and security improvements.
 
 ## Disclosure Policy

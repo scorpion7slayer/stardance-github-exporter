@@ -10,6 +10,12 @@ const script = document.createElement("script");
 script.src = chrome.runtime.getURL("content/injected.js");
 script.onload = function () {
     this.remove();
+    const aiSettingsScript = document.createElement("script");
+    aiSettingsScript.src = chrome.runtime.getURL("content/ai-settings.js");
+    aiSettingsScript.onload = function () {
+        this.remove();
+    };
+    (document.head || document.documentElement).appendChild(aiSettingsScript);
 };
 (document.head || document.documentElement).appendChild(script);
 
@@ -25,10 +31,23 @@ function sanitizeAISettings(settings) {
 function mergeStoredAISettings(storedSettings, requestedSettings) {
     const stored = storedSettings || {};
     const requested = requestedSettings || {};
-    const sameProvider = stored.provider === requested.provider;
+    const migratedProvider =
+        stored.provider === "chatgpt"
+            ? "openai"
+            : stored.provider === "copilot"
+              ? "hackclub"
+              : stored.provider === "opencode-go"
+                ? "opencode"
+                : stored.provider;
+    const sameProvider = migratedProvider === requested.provider;
     return {
         ...stored,
         ...requested,
+        provider: requested.provider || migratedProvider,
+        openCodePlan:
+            requested.openCodePlan ||
+            stored.openCodePlan ||
+            (stored.provider === "opencode-go" ? "go" : "zen"),
         apiKey:
             requested.apiKey || (sameProvider ? stored.apiKey || "" : ""),
     };
@@ -231,6 +250,7 @@ window.addEventListener("message", async (event) => {
                     requestId: event.data.requestId,
                     models: response.models,
                     error: response.error,
+                    normalizedUrl: response.normalizedUrl,
                 },
                 window.location.origin,
             );
@@ -279,6 +299,39 @@ window.addEventListener("message", async (event) => {
                     type: "AI_TEST_RESULT",
                     requestId: event.data.requestId,
                     success: false,
+                    error: e.message,
+                },
+                window.location.origin,
+            );
+        }
+    }
+
+    // --- OpenAI / Codex account authentication ---
+
+    const openAIAuthResponses = {
+        OPENAI_AUTH_STATUS: "OPENAI_AUTH_STATUS_RESULT",
+        OPENAI_AUTH_START: "OPENAI_AUTH_START_RESULT",
+        OPENAI_AUTH_POLL: "OPENAI_AUTH_POLL_RESULT",
+        OPENAI_AUTH_LOGOUT: "OPENAI_AUTH_LOGOUT_RESULT",
+    };
+    if (openAIAuthResponses[event.data.type]) {
+        try {
+            const response = await runtime.sendMessage({
+                type: event.data.type,
+            });
+            window.postMessage(
+                {
+                    type: openAIAuthResponses[event.data.type],
+                    requestId: event.data.requestId,
+                    ...response,
+                },
+                window.location.origin,
+            );
+        } catch (e) {
+            window.postMessage(
+                {
+                    type: openAIAuthResponses[event.data.type],
+                    requestId: event.data.requestId,
                     error: e.message,
                 },
                 window.location.origin,
